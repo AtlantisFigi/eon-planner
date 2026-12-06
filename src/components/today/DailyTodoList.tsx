@@ -1,5 +1,5 @@
 import { useState, type DragEvent, type FormEvent } from 'react';
-import { Check, ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { Check, Plus, Trash2 } from 'lucide-react';
 import type { Task } from '../../types/planner';
 
 const DRAG_DATA_KEY = 'application/x-eon-todo-reorder';
@@ -10,6 +10,7 @@ interface DailyTodoListProps {
   tasks: Task[];
   onAddTask: (title: string) => Promise<void>;
   onToggleCompleted: (taskId: string) => Promise<void>;
+  onDeleteTask: (taskId: string) => Promise<void>;
   onReorderTasks: (orderedTaskIds: string[]) => Promise<void>;
   onEditTask: (task: Task) => void;
 }
@@ -29,19 +30,18 @@ export function DailyTodoList({
   tasks,
   onAddTask,
   onToggleCompleted,
+  onDeleteTask,
   onReorderTasks,
   onEditTask,
 }: DailyTodoListProps) {
   const [title, setTitle] = useState('');
-  const [showCompleted, setShowCompleted] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
     id: string;
     edge: 'top' | 'bottom';
   } | null>(null);
 
-  const activeTasks = sortPriorityTasks(tasks.filter((task) => !task.completed));
-  const completedTasks = tasks.filter((task) => task.completed);
+  const orderedTasks = sortPriorityTasks(tasks);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -81,7 +81,7 @@ export function DailyTodoList({
 
     if (!sourceId || sourceId === targetId) return;
 
-    const currentIds = activeTasks.map((task) => task.id);
+    const currentIds = orderedTasks.map((task) => task.id);
     const withoutSource = currentIds.filter((id) => id !== sourceId);
     const targetIndex = withoutSource.indexOf(targetId);
     if (targetIndex === -1) return;
@@ -99,9 +99,9 @@ export function DailyTodoList({
 
   return (
     <section aria-label="Priority to-do list" className="space-y-1">
-      {activeTasks.length > 0 && (
+      {orderedTasks.length > 0 && (
         <ul className="divide-y divide-hairline/40">
-          {activeTasks.map((task) => {
+          {orderedTasks.map((task) => {
             const isDragging = draggedId === task.id;
             const showTopLine = dropIndicator?.id === task.id && dropIndicator.edge === 'top';
             const showBottomLine =
@@ -135,8 +135,16 @@ export function DailyTodoList({
                 <button
                   type="button"
                   onClick={() => void onToggleCompleted(task.id)}
-                  aria-label={`Mark "${task.title}" as completed`}
-                  className="mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border border-hairline-strong text-transparent hover:border-accent transition-colors cursor-pointer"
+                  aria-label={
+                    task.completed
+                      ? `Mark "${task.title}" as incomplete`
+                      : `Mark "${task.title}" as completed`
+                  }
+                  className={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                    task.completed
+                      ? 'bg-ink-muted/25 border-ink-muted/20 text-ink-muted'
+                      : 'border-hairline-strong text-transparent hover:border-accent'
+                  }`}
                 >
                   <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
                 </button>
@@ -146,14 +154,35 @@ export function DailyTodoList({
                   onClick={() => onEditTask(task)}
                   className="flex-1 min-w-0 text-left cursor-pointer"
                 >
-                  <span className="block text-[15px] leading-snug text-ink break-words">
+                  <span
+                    className={`block text-[15px] leading-snug break-words transition-colors ${
+                      task.completed ? 'line-through text-ink-muted' : 'text-ink'
+                    }`}
+                  >
                     {task.title}
                   </span>
                   {task.notes && (
-                    <span className="mt-0.5 block text-xs text-ink-muted line-clamp-1">
+                    <span
+                      className={`mt-0.5 block text-xs line-clamp-1 ${
+                        task.completed ? 'text-ink-muted/70' : 'text-ink-muted'
+                      }`}
+                    >
                       {task.notes}
                     </span>
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void onDeleteTask(task.id);
+                  }}
+                  aria-label={`Delete "${task.title}"`}
+                  title="Delete"
+                  className="hidden sm:inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-muted/70 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface transition-all cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
                 </button>
               </li>
             );
@@ -183,53 +212,6 @@ export function DailyTodoList({
           </button>
         )}
       </form>
-
-      {completedTasks.length > 0 && (
-        <div className="pt-4 mt-2 border-t border-hairline/60">
-          <button
-            type="button"
-            onClick={() => setShowCompleted((prev) => !prev)}
-            className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink transition-colors cursor-pointer"
-          >
-            {showCompleted ? (
-              <ChevronDown className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5" />
-            )}
-            <span>Completed ({completedTasks.length})</span>
-          </button>
-
-          {showCompleted && (
-            <ul className="mt-2 space-y-0.5">
-              {completedTasks.map((task) => (
-                <li
-                  key={task.id}
-                  className="flex items-start gap-3 py-2 px-2 -mx-2 rounded-lg hover:bg-surface-subtle/40 transition-colors"
-                >
-                  <button
-                    type="button"
-                    onClick={() => void onToggleCompleted(task.id)}
-                    aria-label={`Mark "${task.title}" as incomplete`}
-                    className="mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-accent/85 border border-accent/85 text-white transition-colors cursor-pointer"
-                  >
-                    <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onEditTask(task)}
-                    className="flex-1 min-w-0 text-left cursor-pointer"
-                  >
-                    <span className="block text-[15px] leading-snug line-through text-ink-muted break-words">
-                      {task.title}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
     </section>
   );
 }

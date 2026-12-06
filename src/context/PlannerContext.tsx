@@ -81,7 +81,7 @@ function cleanOptionalTaskFields(task: Task): Task {
 function getNextTodoOrder(tasks: Task[], date: string): number {
   let maxOrder = -1;
   for (const task of tasks) {
-    if (task.date === date && !task.startTime && !task.completed) {
+    if (task.date === date && !task.startTime) {
       if (typeof task.order === 'number') {
         maxOrder = Math.max(maxOrder, task.order);
       } else {

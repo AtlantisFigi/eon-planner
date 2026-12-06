@@ -39,10 +39,9 @@ export function TodayView() {
     [data.tasks, selectedDate],
   );
 
-  const activeTodoIds = useMemo(
+  const orderedTodoIds = useMemo(
     () =>
       [...dayTodos]
-        .filter((task) => !task.completed)
         .sort((a, b) => {
           const orderA = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
           const orderB = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
@@ -70,14 +69,14 @@ export function TodayView() {
   };
 
   const editingTodoIndex =
-    modal.kind === 'edit-todo' ? activeTodoIds.indexOf(modal.task.id) : -1;
+    modal.kind === 'edit-todo' ? orderedTodoIds.indexOf(modal.task.id) : -1;
 
   const handleMovePriority = (direction: 'up' | 'down') => {
     if (modal.kind !== 'edit-todo' || editingTodoIndex === -1) return;
     const targetIndex = direction === 'up' ? editingTodoIndex - 1 : editingTodoIndex + 1;
-    if (targetIndex < 0 || targetIndex >= activeTodoIds.length) return;
+    if (targetIndex < 0 || targetIndex >= orderedTodoIds.length) return;
 
-    const nextIds = [...activeTodoIds];
+    const nextIds = [...orderedTodoIds];
     const [moved] = nextIds.splice(editingTodoIndex, 1);
     nextIds.splice(targetIndex, 0, moved);
     void reorderTasks(selectedDate, nextIds);
@@ -115,6 +114,7 @@ export function TodayView() {
                 await addTask({ title, date: selectedDate });
               }}
               onToggleCompleted={toggleTaskCompleted}
+              onDeleteTask={deleteTask}
               onReorderTasks={(orderedIds) => reorderTasks(selectedDate, orderedIds)}
               onEditTask={(task) => setModal({ kind: 'edit-todo', task })}
             />
@@ -157,6 +157,7 @@ export function TodayView() {
               await addTask({ title, date: selectedDate });
             }}
             onToggleCompleted={toggleTaskCompleted}
+            onDeleteTask={deleteTask}
             onReorderTasks={(orderedIds) => reorderTasks(selectedDate, orderedIds)}
             onEditTask={(task) => setModal({ kind: 'edit-todo', task })}
           />
@@ -178,7 +179,7 @@ export function TodayView() {
           initialStartTime={modal.kind === 'create-event' ? modal.startTime : '09:00'}
           todayKey={todayKey}
           canMoveUp={editingTodoIndex > 0}
-          canMoveDown={editingTodoIndex !== -1 && editingTodoIndex < activeTodoIds.length - 1}
+          canMoveDown={editingTodoIndex !== -1 && editingTodoIndex < orderedTodoIds.length - 1}
           onMovePriority={modal.kind === 'edit-todo' ? handleMovePriority : undefined}
           onClose={() => setModal({ kind: 'none' })}
           onCreate={addTask}

@@ -126,9 +126,9 @@ export function TasksView() {
           onSelectDate={setSelectedDate}
         />
       ) : (
-        <header className="flex flex-wrap items-center justify-between gap-2 pb-5 border-b border-hairline">
+        <header className="flex items-center justify-between gap-2 pb-5 border-b border-hairline">
           <div className="min-w-0">
-            <h1 className="font-serif text-2xl sm:text-4xl font-normal tracking-tight text-ink">
+            <h1 className="font-serif text-xl sm:text-4xl font-normal tracking-tight text-ink truncate">
               {formatWeekRange(weekDates)}
             </h1>
           </div>
@@ -138,9 +138,10 @@ export function TasksView() {
               <button
                 type="button"
                 onClick={() => setSelectedDate(todayKey)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-accent hover:text-accent-hover hover:bg-accent-soft/60 transition-colors cursor-pointer mr-1"
+                className="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium text-accent hover:text-accent-hover hover:bg-accent-soft/60 transition-colors cursor-pointer mr-0.5 sm:mr-1 whitespace-nowrap"
               >
-                This week
+                <span className="sm:hidden">Today</span>
+                <span className="hidden sm:inline">This week</span>
               </button>
             )}
 

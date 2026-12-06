@@ -37,9 +37,12 @@ export function TodayHeader({
   }, [calendarOpen]);
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-hairline">
-      <div ref={pickerContainerRef} className="relative flex flex-wrap items-baseline gap-2.5 min-w-0">
-        <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-ink">
+    <header className="flex items-start sm:items-center justify-between gap-2 sm:gap-3 pb-5 border-b border-hairline">
+      <div
+        ref={pickerContainerRef}
+        className="relative flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-baseline gap-0.5 sm:gap-2.5 min-w-0"
+      >
+        <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-ink leading-tight truncate max-w-full">
           {formatDayHeading(selectedDate, todayKey)}
         </h1>
 
@@ -49,7 +52,7 @@ export function TodayHeader({
           aria-expanded={calendarOpen}
           aria-haspopup="dialog"
           aria-label="Open calendar date picker"
-          className="inline-flex items-center gap-1 px-2 py-1.5 -mx-1 rounded-lg text-sm text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2 py-1 sm:py-1.5 -mx-2 sm:-mx-1 rounded-lg text-sm text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
         >
           <span>{formatHeaderSubDate(selectedDate, todayKey)}</span>
           <ChevronDown
@@ -74,9 +77,10 @@ export function TodayHeader({
           <button
             type="button"
             onClick={() => onSelectDate(todayKey)}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-accent hover:text-accent-hover hover:bg-accent-soft/60 transition-colors cursor-pointer mr-1"
+            className="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium text-accent hover:text-accent-hover hover:bg-accent-soft/60 transition-colors cursor-pointer mr-0.5 sm:mr-1 whitespace-nowrap"
           >
-            Back to today
+            <span className="sm:hidden">Today</span>
+            <span className="hidden sm:inline">Back to today</span>
           </button>
         )}
 

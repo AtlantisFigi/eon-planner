@@ -13,7 +13,7 @@ export function MobileHeader({ activeTab, onSelectTab }: MobileHeaderProps) {
   const isDark = data.preferences.theme === 'dark';
   const isCollapsed = data.preferences.yearFocusCollapsed;
   const currentYear = new Date().getFullYear();
-  const currentLabel = NAV_ITEMS.find((item) => item.id === activeTab)?.label ?? 'Planner';
+  const currentLabel = NAV_ITEMS.find((item) => item.id === activeTab)?.label ?? 'Eon';
 
   return (
     <header className="md:hidden sticky top-0 z-20 bg-canvas/90 backdrop-blur-md border-b border-hairline">

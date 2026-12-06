@@ -22,7 +22,7 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
             <span className="h-2 w-2 rounded-full bg-accent" />
           </span>
           <span className="font-serif text-xl font-medium tracking-tight text-ink">
-            Planner
+            Eon
           </span>
         </div>
         <p className="mt-2 text-xs text-ink-muted">{formatHeaderDate()}</p>

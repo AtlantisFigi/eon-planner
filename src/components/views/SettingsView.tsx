@@ -2,14 +2,19 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Download,
+  LogOut,
   Moon,
   Sun,
   Upload,
   X,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { usePlanner } from '../../context/PlannerContext';
-import type { PlannerBackup } from '../../types/planner';
+import { localStorageProvider } from '../../storage';
+import type { PlannerBackup, PlannerData } from '../../types/planner';
 import {
   downloadBackupFile,
   getBackupSummary,
@@ -23,6 +28,34 @@ interface PendingImport {
   fileName: string;
   backup: PlannerBackup;
   summary: BackupSummary;
+}
+
+interface LocalSyncOffer {
+  data: PlannerData;
+  summary: BackupSummary;
+}
+
+function getDismissedStorageKey(uid: string): string {
+  return `planner:v1:cloudPromptDismissed:${uid}`;
+}
+
+function hasUnsyncedLocalItems(local: PlannerData, cloud: PlannerData): boolean {
+  const cloudTaskIds = new Set(cloud.tasks.map((t) => t.id));
+  if (local.tasks.some((t) => !cloudTaskIds.has(t.id))) return true;
+
+  const cloudPlanIds = new Set(cloud.yearPlans.map((p) => p.id));
+  if (local.yearPlans.some((p) => !cloudPlanIds.has(p.id))) return true;
+
+  const cloudNoteIds = new Set(cloud.keepNotes.map((n) => n.id));
+  if (local.keepNotes.some((n) => !cloudNoteIds.has(n.id))) return true;
+
+  for (const [date, note] of Object.entries(local.dailyNotes)) {
+    if (note.content.trim() !== '' && !(date in cloud.dailyNotes)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function formatExportedTimestamp(iso: string): string {
@@ -44,18 +77,67 @@ function formatCount(count: number, singular: string, plural = `${singular}s`): 
 }
 
 export function SettingsView() {
-  const { data, updatePreferences, exportBackup, importBackup } = usePlanner();
+  const { data, isLoaded, updatePreferences, exportBackup, importBackup } = usePlanner();
+  const {
+    isConfigured,
+    user,
+    isAuthLoading,
+    authError,
+    signInWithGoogle,
+    signOut,
+    clearAuthError,
+  } = useAuth();
   const { theme, weekStartsOnMonday } = data.preferences;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [isUploadingLocal, setIsUploadingLocal] = useState(false);
+  const [localSyncOffer, setLocalSyncOffer] = useState<LocalSyncOffer | null>(null);
+  const [cloudStatusMessage, setCloudStatusMessage] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [importMode, setImportMode] = useState<ImportMode>('merge');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const currentSummary = useMemo(() => getBackupSummary(data), [data]);
+
+  useEffect(() => {
+    if (!user || !isLoaded) {
+      setLocalSyncOffer(null);
+      return;
+    }
+
+    try {
+      if (window.localStorage.getItem(getDismissedStorageKey(user.uid)) === '1') {
+        setLocalSyncOffer(null);
+        return;
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+
+    let active = true;
+    void localStorageProvider.loadAll().then((localData) => {
+      if (!active) return;
+      const summary = getBackupSummary(localData);
+      const hasAny =
+        summary.tasks > 0 ||
+        summary.yearPlans > 0 ||
+        summary.dailyNotes > 0 ||
+        summary.keepNotes > 0;
+
+      if (hasAny && hasUnsyncedLocalItems(localData, data)) {
+        setLocalSyncOffer({ data: localData, summary });
+      } else {
+        setLocalSyncOffer(null);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [user, isLoaded, data]);
 
   useEffect(() => {
     if (!pendingImport) return;
@@ -67,6 +149,44 @@ export function SettingsView() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [pendingImport, isImporting]);
+
+  const handleDismissLocalOffer = () => {
+    if (user) {
+      try {
+        window.localStorage.setItem(getDismissedStorageKey(user.uid), '1');
+      } catch {
+        // Ignore storage write errors
+      }
+    }
+    setLocalSyncOffer(null);
+  };
+
+  const handleMergeLocalToCloud = async () => {
+    if (!localSyncOffer || isUploadingLocal) return;
+    setIsUploadingLocal(true);
+    setCloudStatusMessage(null);
+    clearAuthError();
+
+    try {
+      const merged = await importBackup(localSyncOffer.data, 'merge');
+      const mergedSummary = getBackupSummary(merged);
+      if (user) {
+        try {
+          window.localStorage.setItem(getDismissedStorageKey(user.uid), '1');
+        } catch {
+          // Ignore storage write errors
+        }
+      }
+      setLocalSyncOffer(null);
+      setCloudStatusMessage(
+        `Local data merged to cloud. Synced ${formatCount(mergedSummary.tasks, 'task')}, ${formatCount(mergedSummary.yearPlans, 'year plan')}, ${formatCount(mergedSummary.dailyNotes, 'daily note')}, and ${formatCount(mergedSummary.keepNotes, 'note')}.`,
+      );
+    } catch {
+      setErrorMessage('Could not upload local data to Firebase. Please try again.');
+    } finally {
+      setIsUploadingLocal(false);
+    }
+  };
 
   const handleExport = async () => {
     if (isExporting) return;
@@ -127,7 +247,7 @@ export function SettingsView() {
       setStatusMessage(
         importMode === 'merge'
           ? `Backup merged. You now have ${formatCount(nextSummary.tasks, 'task')}, ${formatCount(nextSummary.yearPlans, 'year plan')}, ${formatCount(nextSummary.dailyNotes, 'daily note')}, and ${formatCount(nextSummary.keepNotes, 'note')}.`
-          : `Backup restored. Replaced local data with ${formatCount(nextSummary.tasks, 'task')}, ${formatCount(nextSummary.yearPlans, 'year plan')}, ${formatCount(nextSummary.dailyNotes, 'daily note')}, and ${formatCount(nextSummary.keepNotes, 'note')}.`,
+          : `Backup restored. Replaced data with ${formatCount(nextSummary.tasks, 'task')}, ${formatCount(nextSummary.yearPlans, 'year plan')}, ${formatCount(nextSummary.dailyNotes, 'daily note')}, and ${formatCount(nextSummary.keepNotes, 'note')}.`,
       );
     } catch {
       setErrorMessage('Import failed while saving your data. Please try again.');
@@ -226,11 +346,154 @@ export function SettingsView() {
         </section>
 
         <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-medium text-ink">Cloud Sync</h2>
+                {isConfigured && user && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+                    <Cloud className="h-3 w-3" strokeWidth={2} />
+                    <span>Synced</span>
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-ink-secondary leading-relaxed">
+                {!isConfigured
+                  ? 'Running in local-only mode. Add your Firebase Spark Plan keys to .env.local (see DEPLOY.md) to enable free realtime sync across devices.'
+                  : user
+                    ? 'Your planner syncs automatically across devices with offline caching enabled.'
+                    : 'Sign in with Google to sync your tasks, calendar, and notes across your phone and laptop on the free Firebase Spark Plan.'}
+              </p>
+            </div>
+          </div>
+
+          {!isConfigured ? (
+            <div className="flex items-center gap-2 rounded-xl border border-hairline bg-surface-subtle px-3.5 py-2.5 text-xs text-ink-secondary">
+              <CloudOff className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.85} />
+              <span>Firebase environment variables are not configured yet.</span>
+            </div>
+          ) : isAuthLoading ? (
+            <p className="text-xs text-ink-muted">Checking sign-in status...</p>
+          ) : user ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-subtle px-3.5 py-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-ink truncate">
+                    {user.displayName || 'Google Account'}
+                  </div>
+                  {user.email && (
+                    <div className="text-xs text-ink-muted truncate">{user.email}</div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-surface text-xs font-medium text-ink-secondary hover:text-ink transition-colors cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" strokeWidth={1.85} />
+                  <span>Sign out</span>
+                </button>
+              </div>
+
+              {localSyncOffer && (
+                <div className="rounded-xl border border-accent/30 bg-accent-soft/45 p-3.5 space-y-2.5">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-ink">
+                      Local browser data found ({formatCount(localSyncOffer.summary.tasks, 'task')}
+                      , {formatCount(localSyncOffer.summary.yearPlans, 'year plan')},{' '}
+                      {formatCount(localSyncOffer.summary.dailyNotes, 'daily note')},{' '}
+                      {formatCount(localSyncOffer.summary.keepNotes, 'note')})
+                    </p>
+                    <p className="text-xs text-ink-secondary leading-relaxed">
+                      Merge your existing local items into your synced cloud account without
+                      overwriting newer cloud data.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isUploadingLocal}
+                      onClick={() => void handleMergeLocalToCloud()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <Cloud className="h-3.5 w-3.5" strokeWidth={1.85} />
+                      <span>
+                        {isUploadingLocal ? 'Merging...' : 'Merge local data to cloud'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isUploadingLocal}
+                      onClick={handleDismissLocalOffer}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink transition-colors cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {cloudStatusMessage && (
+                <div
+                  role="status"
+                  className="flex items-start justify-between gap-3 rounded-xl border border-hairline bg-surface-subtle px-3.5 py-2.5 text-xs text-ink"
+                >
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2
+                      className="h-4 w-4 text-accent shrink-0 mt-0.5"
+                      strokeWidth={1.85}
+                    />
+                    <span className="leading-relaxed">{cloudStatusMessage}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCloudStatusMessage(null)}
+                    aria-label="Dismiss cloud status message"
+                    className="text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void signInWithGoogle()}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors cursor-pointer"
+            >
+              <Cloud className="h-4 w-4" strokeWidth={1.85} />
+              <span>Sign in with Google</span>
+            </button>
+          )}
+
+          {authError && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.85} />
+                <span className="leading-relaxed">{authError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearAuthError}
+                aria-label="Dismiss authentication error"
+                className="text-rose-600/80 hover:text-rose-700 dark:text-rose-300/80 dark:hover:text-rose-200 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 space-y-4">
           <div className="space-y-1">
-            <h2 className="text-base font-medium text-ink">Backup &amp; Sync</h2>
+            <h2 className="text-base font-medium text-ink">Backup (JSON)</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Your tasks, schedule, and notes are saved locally in this browser. Export a JSON
-              backup anytime or restore from a saved file. Optional Firebase sync is planned next.
+              Export a full portable JSON snapshot anytime or restore from a saved backup file.
             </p>
             <p className="text-xs text-ink-muted pt-0.5">
               {formatCount(currentSummary.tasks, 'task')} ·{' '}
@@ -448,8 +711,8 @@ export function SettingsView() {
                 <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.85} />
                   <span className="leading-relaxed">
-                    This will permanently overwrite your current local data. Export a backup first
-                    if you want a safety copy.
+                    This will permanently overwrite your current data. Export a backup first if you
+                    want a safety copy.
                   </span>
                 </div>
               )}

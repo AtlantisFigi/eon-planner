@@ -139,8 +139,8 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Verify round-trip export → import & commit (`feat(step-6): ...`).
 
 ### Step 7 — Free Firebase Sync, Mobile PWA & Hosting
-- [ ] Configure Firebase SDK (`Auth` with Google Sign-In, `Firestore` with offline persistence) via `.env.local` (kept out of git) and add `FirebaseStorageProvider` + optional initial upload from local data.
-- [ ] Provide strict `firestore.rules` restricting all read/write access to `request.auth.uid == userId`.
-- [ ] Configure PWA (`vite-plugin-pwa`, manifest, app icons, offline caching) for iOS/Android home screen install.
-- [ ] Add Firebase Hosting config (`firebase.json`) and step-by-step deploy instructions for the free Spark Plan.
-- [ ] Verify build & commit (`feat(step-7): ...`).
+- [x] Configure Firebase SDK (`Auth` with Google Sign-In, `Firestore` with offline persistence) via `.env.local` (kept out of git) and add `FirebaseStorageProvider` + optional initial upload from local data.
+- [x] Provide strict `firestore.rules` restricting all read/write access to `request.auth.uid == userId`.
+- [x] Configure PWA (`vite-plugin-pwa`, manifest, app icons, offline caching) for iOS/Android home screen install.
+- [x] Add Firebase Hosting config (`firebase.json`) and step-by-step deploy instructions for the free Spark Plan.
+- [x] Verify build & commit (`feat(step-7): ...`).

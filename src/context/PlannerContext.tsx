@@ -7,7 +7,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { createDefaultPlannerData, localStorageProvider, type StorageProvider } from '../storage';
+import {
+  createDefaultPlannerData,
+  localStorageProvider,
+  STORAGE_KEYS,
+  type StorageProvider,
+} from '../storage';
 import type {
   DailyNote,
   KeepNote,
@@ -184,7 +189,9 @@ export function PlannerProvider({
 
   useEffect(() => {
     let active = true;
-    storage.loadAll().then((loaded) => {
+    setIsLoaded(false);
+
+    const applyLoadedData = (loaded: PlannerData) => {
       if (!active) return;
 
       const missingDailyKeepNotes: KeepNote[] = [];
@@ -221,7 +228,17 @@ export function PlannerProvider({
       if (missingDailyKeepNotes.length > 0) {
         void storage.saveKeepNotes(finalData.keepNotes);
       }
-    });
+    };
+
+    if (storage.subscribe) {
+      const unsubscribe = storage.subscribe(applyLoadedData);
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }
+
+    void storage.loadAll().then(applyLoadedData);
     return () => {
       active = false;
     };
@@ -256,6 +273,11 @@ export function PlannerProvider({
       };
       dataRef.current = nextData;
       setData(nextData);
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.preferences, JSON.stringify(nextPreferences));
+      } catch {
+        // Ignore storage write errors
+      }
       await storage.savePreferences(nextPreferences);
     },
     [storage],

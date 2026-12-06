@@ -18,4 +18,5 @@ export interface StorageProvider {
   savePreferences(preferences: Preferences): Promise<void>;
   replaceAll(data: PlannerData): Promise<void>;
   exportBackup(): Promise<PlannerBackup>;
+  subscribe?(onData: (data: PlannerData) => void): () => void;
 }

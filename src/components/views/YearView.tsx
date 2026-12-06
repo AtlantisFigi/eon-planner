@@ -136,19 +136,13 @@ export function YearView() {
 
       {yearPlans.length === 0 ? (
         <div className="py-8 space-y-4">
-          <div className="flex items-start gap-3">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline mt-0.5">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">
               <Compass className="h-4 w-4" strokeWidth={1.85} />
             </span>
-            <div className="space-y-1">
-              <p className="text-sm text-ink">
-                No intentions set for {selectedYear} yet.
-              </p>
-              <p className="text-sm text-ink-muted leading-relaxed">
-                Set a few guiding intentions or focus themes for {selectedYear} — no checkboxes,
-                just direction.
-              </p>
-            </div>
+            <p className="text-sm text-ink">
+              No intentions set for {selectedYear} yet.
+            </p>
           </div>
 
           <button

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarRange, ChevronLeft, ChevronRight, ListTodo } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import type { Task } from '../../types/planner';
@@ -15,6 +15,7 @@ type TasksSubView = 'day' | 'week';
 
 type ModalState =
   | { kind: 'none' }
+  | { kind: 'create-todo'; date: string; initialTitle?: string }
   | { kind: 'edit-todo'; task: Task; occurrenceDate: string };
 
 export function TasksView() {
@@ -22,6 +23,8 @@ export function TasksView() {
     data,
     selectedDate,
     setSelectedDate,
+    pendingViewCommand,
+    consumeViewCommand,
     addTask,
     updateTask,
     toggleTaskCompleted,
@@ -38,12 +41,37 @@ export function TasksView() {
   const todayKey = getTodayKey();
   const weekStartsOnMonday = data.preferences.weekStartsOnMonday;
 
+  useEffect(() => {
+    if (!pendingViewCommand) return;
+    if (pendingViewCommand.kind === 'focus-tasks-day') {
+      setSubView('day');
+      consumeViewCommand();
+    } else if (pendingViewCommand.kind === 'open-task-modal') {
+      const target = data.tasks.find((task) => task.id === pendingViewCommand.taskId);
+      setSubView('day');
+      if (target) {
+        setModal({
+          kind: 'edit-todo',
+          task: target,
+          occurrenceDate: pendingViewCommand.occurrenceDate,
+        });
+      }
+      consumeViewCommand();
+    } else if (pendingViewCommand.kind === 'create-todo-modal') {
+      setSubView('day');
+      setModal({
+        kind: 'create-todo',
+        date: pendingViewCommand.date,
+        initialTitle: pendingViewCommand.initialTitle,
+      });
+      consumeViewCommand();
+    }
+  }, [pendingViewCommand, data.tasks, consumeViewCommand]);
+
   const dayTodos = useMemo(
     () => getTodosForDate(data.tasks, selectedDate),
     [data.tasks, selectedDate],
   );
-
-  const orderedTodoIds = useMemo(() => dayTodos.map((task) => task.id), [dayTodos]);
 
   const openDayTodoCount = useMemo(
     () => dayTodos.filter((task) => !isTaskCompletedOnDate(task, selectedDate)).length,
@@ -66,15 +94,23 @@ export function TasksView() {
 
   const isCurrentWeek = weekDates.includes(todayKey);
 
+  const modalDayTodoIds = useMemo(
+    () =>
+      modal.kind === 'edit-todo'
+        ? getTodosForDate(data.tasks, modal.occurrenceDate).map((task) => task.id)
+        : [],
+    [data.tasks, modal],
+  );
+
   const editingTodoIndex =
-    modal.kind === 'edit-todo' ? orderedTodoIds.indexOf(modal.task.id) : -1;
+    modal.kind === 'edit-todo' ? modalDayTodoIds.indexOf(modal.task.id) : -1;
 
   const handleMovePriority = (direction: 'up' | 'down') => {
     if (modal.kind !== 'edit-todo' || editingTodoIndex === -1) return;
     const targetIndex = direction === 'up' ? editingTodoIndex - 1 : editingTodoIndex + 1;
-    if (targetIndex < 0 || targetIndex >= orderedTodoIds.length) return;
+    if (targetIndex < 0 || targetIndex >= modalDayTodoIds.length) return;
 
-    const nextIds = [...orderedTodoIds];
+    const nextIds = [...modalDayTodoIds];
     const [moved] = nextIds.splice(editingTodoIndex, 1);
     nextIds.splice(targetIndex, 0, moved);
     void reorderTasks(modal.occurrenceDate, nextIds);
@@ -236,17 +272,22 @@ export function TasksView() {
         />
       </div>
 
-      {modal.kind === 'edit-todo' && (
+      {modal.kind !== 'none' && (
         <TaskEditModal
           kind="todo"
-          mode="edit"
-          task={modal.task}
-          initialDate={modal.occurrenceDate}
-          occurrenceDate={modal.occurrenceDate}
+          mode={modal.kind === 'create-todo' ? 'create' : 'edit'}
+          task={modal.kind === 'edit-todo' ? modal.task : undefined}
+          initialTitle={modal.kind === 'create-todo' ? modal.initialTitle : undefined}
+          initialDate={modal.kind === 'create-todo' ? modal.date : modal.occurrenceDate}
+          occurrenceDate={modal.kind === 'edit-todo' ? modal.occurrenceDate : undefined}
           todayKey={todayKey}
-          canMoveUp={editingTodoIndex > 0}
-          canMoveDown={editingTodoIndex !== -1 && editingTodoIndex < orderedTodoIds.length - 1}
-          onMovePriority={subView === 'day' ? handleMovePriority : undefined}
+          canMoveUp={modal.kind === 'edit-todo' && editingTodoIndex > 0}
+          canMoveDown={
+            modal.kind === 'edit-todo' &&
+            editingTodoIndex !== -1 &&
+            editingTodoIndex < modalDayTodoIds.length - 1
+          }
+          onMovePriority={modal.kind === 'edit-todo' ? handleMovePriority : undefined}
           onSkipOccurrence={skipTaskOccurrence}
           onClose={() => setModal({ kind: 'none' })}
           onCreate={addTask}

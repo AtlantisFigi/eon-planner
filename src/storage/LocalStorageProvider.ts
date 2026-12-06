@@ -89,6 +89,14 @@ export class LocalStorageProvider implements StorageProvider {
     writeJson(STORAGE_KEYS.keepNotes, keepNotes);
   }
 
+  async saveKeepAndDailyNotes(
+    keepNotes: KeepNote[],
+    dailyNotes: Record<string, DailyNote>,
+  ): Promise<void> {
+    writeJson(STORAGE_KEYS.keepNotes, keepNotes);
+    writeJson(STORAGE_KEYS.dailyNotes, dailyNotes);
+  }
+
   async savePreferences(preferences: Preferences): Promise<void> {
     writeJson(STORAGE_KEYS.preferences, preferences);
   }

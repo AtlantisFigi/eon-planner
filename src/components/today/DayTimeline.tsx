@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Repeat } from 'lucide-react';
+import {
+  createEdgeAutoScroller,
+  startTimelinePointerDrag,
+  useSuppressClickAfterDrag,
+} from '../../hooks/usePointerDrag';
 import type { Task } from '../../types/planner';
 import { formatHourLabel, formatTimeRange, minutesToTime } from '../../utils/date';
 import {
@@ -9,8 +14,6 @@ import {
   layoutTimelineTasks,
 } from '../../utils/timeline';
 
-const EVENT_DRAG_KEY = 'application/x-eon-event-move';
-
 interface DayTimelineProps {
   selectedDate: string;
   todayKey: string;
@@ -18,6 +21,13 @@ interface DayTimelineProps {
   onCreateAtTime: (startTime: string) => void;
   onEditEvent: (task: Task) => void;
   onMoveEvent: (taskId: string, startTime: string) => Promise<void>;
+}
+
+interface DragPreviewState {
+  taskId: string;
+  title: string;
+  minutes: number;
+  durationMinutes: number;
 }
 
 function getCurrentMinutes(): number {
@@ -34,8 +44,12 @@ export function DayTimeline({
   onMoveEvent,
 }: DayTimelineProps) {
   const slotContainerRef = useRef<HTMLDivElement | null>(null);
-  const [dropPreviewMinutes, setDropPreviewMinutes] = useState<number | null>(null);
+  const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
   const [nowMinutes, setNowMinutes] = useState<number>(() => getCurrentMinutes());
+
+  const dragPreviewRef = useRef<DragPreviewState | null>(null);
+  const activeCleanupRef = useRef<(() => void) | null>(null);
+  const { markDragEnded, shouldSuppressClick } = useSuppressClickAfterDrag();
 
   const { startHour, endHour } = useMemo(() => getTimelineBounds(events), [events]);
   const positionedEvents = useMemo(() => layoutTimelineTasks(events), [events]);
@@ -44,6 +58,9 @@ export function DayTimeline({
     () => Array.from({ length: endHour - startHour }, (_, idx) => startHour + idx),
     [startHour, endHour],
   );
+
+  const boundsRef = useRef({ startHour, endHour });
+  boundsRef.current = { startHour, endHour };
 
   const totalHeight = hours.length * HOUR_HEIGHT;
 
@@ -54,44 +71,86 @@ export function DayTimeline({
     return () => window.clearInterval(interval);
   }, []);
 
-  const computeSnappedMinutes = (clientY: number): number | null => {
+  useEffect(() => {
+    return () => {
+      activeCleanupRef.current?.();
+      activeCleanupRef.current = null;
+    };
+  }, []);
+
+  const computeSnappedMinutes = (clientY: number, grabOffsetY: number): number | null => {
     const el = slotContainerRef.current;
     if (!el) return null;
+    const { startHour: sHour, endHour: eHour } = boundsRef.current;
     const rect = el.getBoundingClientRect();
-    const offsetY = clientY - rect.top;
-    const rawMinutes = startHour * 60 + offsetY;
-    const snapped = Math.floor(rawMinutes / 30) * 30;
-    const minMinutes = startHour * 60;
-    const maxMinutes = endHour * 60 - 30;
+    const offsetY = clientY - grabOffsetY - rect.top;
+    const rawMinutes = sHour * 60 + offsetY;
+    const snapped = Math.round(rawMinutes / 30) * 30;
+    const minMinutes = sHour * 60;
+    const maxMinutes = eHour * 60 - 30;
     return Math.max(minMinutes, Math.min(maxMinutes, snapped));
   };
 
-  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!event.dataTransfer.types.includes(EVENT_DRAG_KEY)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    const snapped = computeSnappedMinutes(event.clientY);
-    if (snapped !== null) {
-      setDropPreviewMinutes(snapped);
-    }
-  };
+  const handleEventPointerDown = (
+    event: ReactPointerEvent<HTMLDivElement>,
+    task: Task,
+    durationMinutes: number,
+  ) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
 
-  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      setDropPreviewMinutes(null);
-    }
-  };
+    const eventRect = event.currentTarget.getBoundingClientRect();
+    const grabOffsetY = event.clientY - eventRect.top;
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    const taskId = event.dataTransfer.getData(EVENT_DRAG_KEY);
-    setDropPreviewMinutes(null);
-    if (!taskId) return;
+    activeCleanupRef.current?.();
+    const autoScroller = createEdgeAutoScroller();
 
-    event.preventDefault();
-    const snapped = computeSnappedMinutes(event.clientY);
-    if (snapped !== null) {
-      void onMoveEvent(taskId, minutesToTime(snapped));
-    }
+    const clearDrag = () => {
+      autoScroller.stop();
+      dragPreviewRef.current = null;
+      setDragPreview(null);
+      activeCleanupRef.current = null;
+    };
+
+    const updatePreview = (clientY: number) => {
+      autoScroller.update(clientY);
+      const snapped = computeSnappedMinutes(clientY, grabOffsetY);
+      if (snapped === null) return;
+      const next: DragPreviewState = {
+        taskId: task.id,
+        title: task.title,
+        minutes: snapped,
+        durationMinutes,
+      };
+      dragPreviewRef.current = next;
+      setDragPreview((prev) =>
+        prev && prev.taskId === next.taskId && prev.minutes === next.minutes ? prev : next,
+      );
+    };
+
+    activeCleanupRef.current = startTimelinePointerDrag({
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      startX: event.clientX,
+      startY: event.clientY,
+      onStart: (_clientX, clientY) => {
+        updatePreview(clientY);
+      },
+      onMove: (_clientX, clientY) => {
+        updatePreview(clientY);
+      },
+      onEnd: () => {
+        const finalPreview = dragPreviewRef.current;
+        clearDrag();
+        markDragEnded();
+        if (finalPreview) {
+          void onMoveEvent(task.id, minutesToTime(finalPreview.minutes));
+        }
+      },
+      onCancel: () => {
+        clearDrag();
+        markDragEnded();
+      },
+    });
   };
 
   const showNowLine =
@@ -116,13 +175,7 @@ export function DayTimeline({
           ))}
         </div>
 
-        <div
-          ref={slotContainerRef}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          className="relative flex-1 min-w-0"
-        >
+        <div ref={slotContainerRef} className="relative flex-1 min-w-0">
           {hours.map((hour) => (
             <div
               key={hour}
@@ -154,17 +207,23 @@ export function DayTimeline({
 
           <div className="absolute bottom-0 inset-x-0 border-b border-hairline/60 pointer-events-none" />
 
-          {dropPreviewMinutes !== null && (
+          {dragPreview !== null && (
             <div
               style={{
-                top: `${dropPreviewMinutes - startHour * 60}px`,
-                height: `${HOUR_HEIGHT}px`,
+                top: `${dragPreview.minutes - startHour * 60 + 1}px`,
+                height: `${Math.max(26, dragPreview.durationMinutes) - 2}px`,
               }}
-              className="absolute inset-x-1 z-10 rounded-lg border border-dashed border-accent bg-accent-soft/45 px-2.5 py-1 pointer-events-none"
+              className="absolute inset-x-1 z-30 rounded-lg border border-dashed border-accent bg-accent-soft/55 px-2.5 py-1 pointer-events-none overflow-hidden shadow-xs"
             >
-              <span className="text-[11px] font-medium text-accent">
-                {minutesToTime(dropPreviewMinutes)}
-              </span>
+              <p className="text-xs font-medium text-accent truncate leading-tight">
+                {dragPreview.title}
+              </p>
+              <p className="text-[11px] font-medium text-accent/90 tabular-nums">
+                {formatTimeRange(
+                  minutesToTime(dragPreview.minutes),
+                  dragPreview.durationMinutes,
+                )}
+              </p>
             </div>
           )}
 
@@ -184,24 +243,26 @@ export function DayTimeline({
             const blockHeight = Math.max(26, duration);
             const top = startMinutes - startHour * 60;
             const isCompact = blockHeight < 44;
+            const isDragging = dragPreview?.taskId === task.id;
 
             return (
               <div
                 key={task.id}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(EVENT_DRAG_KEY, task.id);
-                  e.dataTransfer.setData('text/plain', task.id);
-                  e.dataTransfer.effectAllowed = 'move';
+                onPointerDown={(e) => handleEventPointerDown(e, task, duration)}
+                onClick={() => {
+                  if (shouldSuppressClick()) return;
+                  onEditEvent(task);
                 }}
-                onClick={() => onEditEvent(task)}
                 style={{
                   top: `${top + 1}px`,
                   height: `${blockHeight - 2}px`,
                   left: `calc(${(column / totalColumns) * 100}% + 2px)`,
                   width: `calc(${(1 / totalColumns) * 100}% - 4px)`,
+                  WebkitTouchCallout: 'none',
                 }}
-                className="absolute z-10 rounded-lg border border-hairline border-l-2 border-l-accent/75 bg-surface px-2.5 py-1.5 shadow-2xs overflow-hidden cursor-pointer hover:bg-surface-subtle transition-colors"
+                className={`absolute z-10 rounded-lg border border-hairline border-l-2 border-l-accent/75 bg-surface px-2.5 py-1.5 shadow-2xs overflow-hidden select-none cursor-pointer hover:bg-surface-subtle transition-colors ${
+                  isDragging ? 'opacity-40' : ''
+                }`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <p className="text-xs font-medium text-ink leading-tight truncate">

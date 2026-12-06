@@ -15,6 +15,10 @@ export interface StorageProvider {
   saveDailyNote(note: DailyNote): Promise<void>;
   saveDailyNotes(dailyNotes: Record<string, DailyNote>): Promise<void>;
   saveKeepNotes(keepNotes: KeepNote[]): Promise<void>;
+  saveKeepAndDailyNotes(
+    keepNotes: KeepNote[],
+    dailyNotes: Record<string, DailyNote>,
+  ): Promise<void>;
   savePreferences(preferences: Preferences): Promise<void>;
   replaceAll(data: PlannerData): Promise<void>;
   exportBackup(): Promise<PlannerBackup>;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
 import type { YearPlan } from '../../types/planner';
 
@@ -11,13 +11,11 @@ interface YearPlanItemProps {
   autoFocusTitle?: boolean;
   isDragging: boolean;
   dropEdge: 'top' | 'bottom' | null;
+  containerRef: (el: HTMLElement | null) => void;
   onUpdate: (id: string, patch: { title?: string; description?: string }) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onMove: (direction: 'up' | 'down') => void;
-  onDragStart: (event: DragEvent<HTMLElement>) => void;
-  onDragOver: (event: DragEvent<HTMLElement>) => void;
-  onDrop: (event: DragEvent<HTMLElement>) => void;
-  onDragEnd: () => void;
+  onHandlePointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
 }
 
 export function YearPlanItem({
@@ -27,18 +25,15 @@ export function YearPlanItem({
   autoFocusTitle = false,
   isDragging,
   dropEdge,
+  containerRef,
   onUpdate,
   onDelete,
   onMove,
-  onDragStart,
-  onDragOver,
-  onDrop,
-  onDragEnd,
+  onHandlePointerDown,
 }: YearPlanItemProps) {
   const [title, setTitle] = useState(plan.title);
   const [description, setDescription] = useState(plan.description);
   const [saveState, setSaveState] = useState<SaveState>('idle');
-  const [canDrag, setCanDrag] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
@@ -161,14 +156,7 @@ export function YearPlanItem({
 
   return (
     <article
-      draggable={canDrag}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
-      onDragEnd={() => {
-        setCanDrag(false);
-        onDragEnd();
-      }}
+      ref={containerRef}
       className={`relative group py-5 first:pt-2 transition-opacity ${
         isDragging ? 'opacity-40' : ''
       }`}
@@ -186,22 +174,17 @@ export function YearPlanItem({
         />
       )}
 
-      <div className="flex items-start gap-3">
-        <div className="pt-2 shrink-0 flex items-center">
+      <div className="flex items-start gap-2.5 sm:gap-3">
+        <div className="pt-1.5 shrink-0 flex items-center">
           <button
             type="button"
-            onMouseDown={() => setCanDrag(true)}
-            onMouseUp={() => setCanDrag(false)}
+            onPointerDown={onHandlePointerDown}
             aria-label={`Drag to reorder "${title || 'intention'}"`}
             title="Drag to reorder"
-            className="hidden sm:inline-flex h-6 w-5 items-center justify-center rounded text-ink-muted/50 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-ink-secondary cursor-grab active:cursor-grabbing transition-opacity"
+            className="inline-flex h-8 w-6 items-center justify-center rounded text-ink-muted opacity-50 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-ink-secondary touch-none select-none cursor-grab active:cursor-grabbing transition-opacity"
           >
             <GripVertical className="h-4 w-4" strokeWidth={1.75} />
           </button>
-          <span
-            aria-hidden="true"
-            className="sm:hidden h-2 w-2 rounded-full bg-accent/75 mt-0.5"
-          />
         </div>
 
         <div className="flex-1 min-w-0 space-y-1.5">

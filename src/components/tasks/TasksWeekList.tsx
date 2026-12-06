@@ -1,14 +1,23 @@
-import { useState, type DragEvent, type FormEvent } from 'react';
-import { Check, Plus, Repeat, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Check, GripVertical, Plus, Repeat, Trash2 } from 'lucide-react';
+import {
+  createEdgeAutoScroller,
+  findVerticalListDropTarget,
+  isInteractiveTarget,
+  startThresholdDrag,
+  useSuppressClickAfterDrag,
+} from '../../hooks/usePointerDrag';
 import type { Task } from '../../types/planner';
 import { formatShortDate, formatWeekdayLong } from '../../utils/date';
 import { getTodosForDate, isTaskCompletedOnDate } from '../../utils/recurrence';
 
-const WEEK_TASK_DRAG_KEY = 'application/x-eon-week-task';
-
-interface DragPayload {
+interface DragGhostState {
   id: string;
   fromDate: string;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
 }
 
 interface TasksWeekListProps {
@@ -67,20 +76,6 @@ function DayQuickAdd({ dateKey, todayKey, onAdd }: DayQuickAddProps) {
   );
 }
 
-function parseDragPayload(event: DragEvent<HTMLElement>): DragPayload | null {
-  try {
-    const raw = event.dataTransfer.getData(WEEK_TASK_DRAG_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as DragPayload;
-    if (typeof parsed?.id === 'string' && typeof parsed?.fromDate === 'string') {
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 export function TasksWeekList({
   weekDates,
   todayKey,
@@ -93,7 +88,7 @@ export function TasksWeekList({
   onMoveTaskToDate,
   onReorderTasks,
 }: TasksWeekListProps) {
-  const [dragged, setDragged] = useState<DragPayload | null>(null);
+  const [dragGhost, setDragGhost] = useState<DragGhostState | null>(null);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
     dateKey: string;
@@ -101,121 +96,178 @@ export function TasksWeekList({
     edge: 'top' | 'bottom';
   } | null>(null);
 
-  const resetDragState = () => {
-    setDragged(null);
-    setDragOverDate(null);
-    setDropIndicator(null);
+  const daySectionRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const taskRowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
+  const dragOverDateRef = useRef<string | null>(null);
+  const dropIndicatorRef = useRef<{
+    dateKey: string;
+    taskId: string;
+    edge: 'top' | 'bottom';
+  } | null>(null);
+  const activeCleanupRef = useRef<(() => void) | null>(null);
+  const { markDragEnded, shouldSuppressClick } = useSuppressClickAfterDrag();
+
+  const weekTodosByDate: Record<string, Task[]> = {};
+  const weekTodoIdsByDate: Record<string, string[]> = {};
+  for (const dateKey of weekDates) {
+    const dayTodos = getTodosForDate(tasks, dateKey);
+    weekTodosByDate[dateKey] = dayTodos;
+    weekTodoIdsByDate[dateKey] = dayTodos.map((t) => t.id);
+  }
+  const weekTodoIdsRef = useRef<Record<string, string[]>>(weekTodoIdsByDate);
+  weekTodoIdsRef.current = weekTodoIdsByDate;
+  const weekDatesRef = useRef<string[]>(weekDates);
+  weekDatesRef.current = weekDates;
+
+  useEffect(() => {
+    return () => {
+      activeCleanupRef.current?.();
+      activeCleanupRef.current = null;
+    };
+  }, []);
+
+  const findHoveredDay = (clientY: number): string | null => {
+    for (const dateKey of weekDatesRef.current) {
+      const section = daySectionRefs.current.get(dateKey);
+      if (!section) continue;
+      const rect = section.getBoundingClientRect();
+      if (clientY >= rect.top && clientY <= rect.bottom) {
+        return dateKey;
+      }
+    }
+    return null;
   };
 
-  const handleTaskDragStart = (
-    event: DragEvent<HTMLLIElement>,
+  const beginDragSession = (
+    event: ReactPointerEvent<HTMLElement>,
     task: Task,
-    dateKey: string,
+    fromDate: string,
+    thresholdPx: number,
   ) => {
-    if (task.recurrence) {
-      event.preventDefault();
-      return;
-    }
-    const payload: DragPayload = { id: task.id, fromDate: dateKey };
-    setDragged(payload);
-    event.dataTransfer.setData(WEEK_TASK_DRAG_KEY, JSON.stringify(payload));
-    event.dataTransfer.setData('text/plain', task.id);
-    event.dataTransfer.effectAllowed = 'move';
-  };
+    if (task.recurrence) return;
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
 
-  const handleDayDragOver = (event: DragEvent<HTMLElement>, dateKey: string) => {
-    if (!dragged && !event.dataTransfer.types.includes(WEEK_TASK_DRAG_KEY)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    if (dragOverDate !== dateKey) {
-      setDragOverDate(dateKey);
-    }
-  };
+    const rowEl = taskRowRefs.current.get(`${fromDate}::${task.id}`);
+    const rowWidth = rowEl ? Math.min(rowEl.getBoundingClientRect().width, 360) : 260;
 
-  const handleDayDrop = (event: DragEvent<HTMLElement>, targetDate: string) => {
-    event.preventDefault();
-    const payload = dragged ?? parseDragPayload(event);
-    resetDragState();
-    if (!payload) return;
-    if (payload.fromDate !== targetDate) {
-      void onMoveTaskToDate(payload.id, targetDate);
-    }
-  };
+    activeCleanupRef.current?.();
+    const autoScroller = createEdgeAutoScroller();
 
-  const handleRowDragOver = (
-    event: DragEvent<HTMLLIElement>,
-    dateKey: string,
-    targetId: string,
-  ) => {
-    if (!dragged) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.dataTransfer.dropEffect = 'move';
-
-    if (dragged.fromDate !== dateKey) {
-      setDragOverDate(dateKey);
+    const clearState = () => {
+      autoScroller.stop();
+      dragOverDateRef.current = null;
+      dropIndicatorRef.current = null;
+      setDragGhost(null);
+      setDragOverDate(null);
       setDropIndicator(null);
-      return;
-    }
+      activeCleanupRef.current = null;
+    };
 
-    if (dragged.id === targetId) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const edge: 'top' | 'bottom' =
-      event.clientY < rect.top + rect.height / 2 ? 'top' : 'bottom';
-    setDropIndicator((prev) =>
-      prev && prev.dateKey === dateKey && prev.taskId === targetId && prev.edge === edge
-        ? prev
-        : { dateKey, taskId: targetId, edge },
-    );
-  };
+    activeCleanupRef.current = startThresholdDrag({
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      thresholdPx,
+      onStart: (clientX, clientY) => {
+        setDragGhost({
+          id: task.id,
+          fromDate,
+          title: task.title,
+          x: clientX,
+          y: clientY,
+          width: rowWidth,
+        });
+      },
+      onMove: (clientX, clientY) => {
+        autoScroller.update(clientY);
+        setDragGhost((prev) => (prev ? { ...prev, x: clientX, y: clientY } : prev));
 
-  const handleRowDrop = (
-    event: DragEvent<HTMLLIElement>,
-    dateKey: string,
-    targetId: string,
-    dayTasks: Task[],
-  ) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const payload = dragged ?? parseDragPayload(event);
-    const indicator = dropIndicator;
-    resetDragState();
-    if (!payload) return;
+        const hoveredDay = findHoveredDay(clientY);
+        if (!hoveredDay) {
+          dragOverDateRef.current = null;
+          dropIndicatorRef.current = null;
+          setDragOverDate(null);
+          setDropIndicator(null);
+          return;
+        }
 
-    if (payload.fromDate !== dateKey) {
-      void onMoveTaskToDate(payload.id, dateKey);
-      return;
-    }
+        if (hoveredDay !== fromDate) {
+          dragOverDateRef.current = hoveredDay;
+          dropIndicatorRef.current = null;
+          setDragOverDate((prev) => (prev === hoveredDay ? prev : hoveredDay));
+          setDropIndicator((prev) => (prev === null ? prev : null));
+          return;
+        }
 
-    if (payload.id === targetId) return;
-    const currentIds = dayTasks.map((t) => t.id);
-    const withoutSource = currentIds.filter((id) => id !== payload.id);
-    const targetIndex = withoutSource.indexOf(targetId);
-    if (targetIndex === -1) return;
+        dragOverDateRef.current = fromDate;
+        setDragOverDate((prev) => (prev === null ? prev : null));
 
-    const insertIndex = indicator?.edge === 'bottom' ? targetIndex + 1 : targetIndex;
-    withoutSource.splice(insertIndex, 0, payload.id);
-    void onReorderTasks(dateKey, withoutSource);
+        const dayIds = weekTodoIdsRef.current[fromDate] ?? [];
+        const target = findVerticalListDropTarget(
+          clientY,
+          dayIds,
+          (id) => taskRowRefs.current.get(`${fromDate}::${id}`),
+          task.id,
+        );
+        const nextIndicator = target
+          ? { dateKey: fromDate, taskId: target.id, edge: target.edge }
+          : null;
+        dropIndicatorRef.current = nextIndicator;
+        setDropIndicator((prev) =>
+          prev?.dateKey === nextIndicator?.dateKey &&
+          prev?.taskId === nextIndicator?.taskId &&
+          prev?.edge === nextIndicator?.edge
+            ? prev
+            : nextIndicator,
+        );
+      },
+      onEnd: () => {
+        const targetDate = dragOverDateRef.current;
+        const indicator = dropIndicatorRef.current;
+        clearState();
+        markDragEnded();
+
+        if (targetDate && targetDate !== fromDate) {
+          void onMoveTaskToDate(task.id, targetDate);
+          return;
+        }
+
+        if (indicator && indicator.dateKey === fromDate && indicator.taskId !== task.id) {
+          const currentIds = weekTodoIdsRef.current[fromDate] ?? [];
+          const withoutSource = currentIds.filter((id) => id !== task.id);
+          const targetIndex = withoutSource.indexOf(indicator.taskId);
+          if (targetIndex === -1) return;
+
+          const insertIndex = indicator.edge === 'bottom' ? targetIndex + 1 : targetIndex;
+          withoutSource.splice(insertIndex, 0, task.id);
+          void onReorderTasks(fromDate, withoutSource);
+        }
+      },
+      onCancel: () => {
+        clearState();
+        markDragEnded();
+      },
+    });
   };
 
   return (
     <div className="divide-y divide-hairline/70">
       {weekDates.map((dateKey) => {
-        const dayTasks = getTodosForDate(tasks, dateKey);
+        const dayTasks = weekTodosByDate[dateKey] ?? [];
         const openCount = dayTasks.filter((t) => !isTaskCompletedOnDate(t, dateKey)).length;
         const isToday = dateKey === todayKey;
-        const isDropTarget = dragOverDate === dateKey && dragged?.fromDate !== dateKey;
+        const isDropTarget = dragOverDate === dateKey && dragGhost?.fromDate !== dateKey;
 
         return (
           <section
             key={dateKey}
-            onDragOver={(e) => handleDayDragOver(e, dateKey)}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                if (dragOverDate === dateKey) setDragOverDate(null);
+            ref={(el) => {
+              if (el) {
+                daySectionRefs.current.set(dateKey, el);
+              } else {
+                daySectionRefs.current.delete(dateKey);
               }
             }}
-            onDrop={(e) => handleDayDrop(e, dateKey)}
             className={`py-4 first:pt-1 transition-colors rounded-xl ${
               isDropTarget ? 'bg-accent-soft/25 px-3 -mx-3' : ''
             }`}
@@ -250,7 +302,7 @@ export function TasksWeekList({
               <ul className="divide-y divide-hairline/35">
                 {dayTasks.map((task) => {
                   const isCompleted = isTaskCompletedOnDate(task, dateKey);
-                  const isDragging = dragged?.id === task.id && dragged.fromDate === dateKey;
+                  const isDragging = dragGhost?.id === task.id && dragGhost.fromDate === dateKey;
                   const showTopLine =
                     dropIndicator?.dateKey === dateKey &&
                     dropIndicator.taskId === task.id &&
@@ -263,13 +315,21 @@ export function TasksWeekList({
                   return (
                     <li
                       key={`${dateKey}-${task.id}`}
-                      draggable={!task.recurrence}
-                      onDragStart={(e) => handleTaskDragStart(e, task, dateKey)}
-                      onDragOver={(e) => handleRowDragOver(e, dateKey, task.id)}
-                      onDrop={(e) => handleRowDrop(e, dateKey, task.id, dayTasks)}
-                      onDragEnd={resetDragState}
-                      className={`relative group flex items-start gap-3 py-2 px-2 -mx-2 rounded-lg hover:bg-surface-subtle/55 transition-colors ${
-                        !task.recurrence ? 'cursor-grab active:cursor-grabbing' : ''
+                      ref={(el) => {
+                        const key = `${dateKey}::${task.id}`;
+                        if (el) {
+                          taskRowRefs.current.set(key, el);
+                        } else {
+                          taskRowRefs.current.delete(key);
+                        }
+                      }}
+                      onPointerDown={(e) => {
+                        if (task.recurrence || e.pointerType !== 'mouse') return;
+                        if (isInteractiveTarget(e.target)) return;
+                        beginDragSession(e, task, dateKey, 6);
+                      }}
+                      className={`relative group flex items-start gap-2.5 py-2 px-2 -mx-2 rounded-lg hover:bg-surface-subtle/55 transition-colors ${
+                        !task.recurrence ? 'sm:cursor-grab sm:active:cursor-grabbing' : ''
                       } ${isDragging ? 'opacity-40' : ''}`}
                     >
                       {showTopLine && (
@@ -283,6 +343,23 @@ export function TasksWeekList({
                           aria-hidden="true"
                           className="pointer-events-none absolute -bottom-[1px] inset-x-2 h-0.5 rounded-full bg-accent z-10"
                         />
+                      )}
+
+                      {!task.recurrence && (
+                        <span
+                          role="button"
+                          tabIndex={-1}
+                          data-no-drag
+                          aria-label={`Drag to reorder or move "${task.title}"`}
+                          title="Drag to reorder or move"
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            beginDragSession(e, task, dateKey, 4);
+                          }}
+                          className="mt-0.5 inline-flex h-5 w-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-50 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-ink-secondary touch-none select-none cursor-grab active:cursor-grabbing transition-opacity"
+                        >
+                          <GripVertical className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        </span>
                       )}
 
                       <button
@@ -304,7 +381,10 @@ export function TasksWeekList({
 
                       <button
                         type="button"
-                        onClick={() => onEditTask(task, dateKey)}
+                        onClick={() => {
+                          if (shouldSuppressClick()) return;
+                          onEditTask(task, dateKey);
+                        }}
                         className="flex-1 min-w-0 text-left cursor-pointer"
                       >
                         <span className="flex items-center gap-1.5">
@@ -356,6 +436,20 @@ export function TasksWeekList({
           </section>
         );
       })}
+
+      {dragGhost && (
+        <div
+          aria-hidden="true"
+          style={{
+            left: `${Math.max(12, Math.min(dragGhost.x - 36, window.innerWidth - dragGhost.width - 12))}px`,
+            top: `${dragGhost.y - 22}px`,
+            width: `${dragGhost.width}px`,
+          }}
+          className="fixed pointer-events-none z-50 rounded-xl border border-accent/40 bg-surface shadow-lg px-3 py-2 text-sm text-ink truncate"
+        >
+          {dragGhost.title}
+        </div>
+      )}
     </div>
   );
 }

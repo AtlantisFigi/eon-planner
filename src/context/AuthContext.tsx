@@ -33,7 +33,7 @@ function formatAuthError(error: unknown): string {
       return 'Sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
     }
     if (code === 'auth/unauthorized-domain') {
-      return 'This domain is not authorized in Firebase Authentication settings.';
+      return 'Sign-in is not available on this domain. Please try again later.';
     }
     if (code === 'auth/network-request-failed') {
       return 'Network error while signing in. Check your connection and try again.';

@@ -26,6 +26,7 @@ import type {
 } from '../types/planner';
 import { mergePlannerData, syncDailyAndKeepNotes } from '../utils/backup';
 import { createId, getTodayKey } from '../utils/date';
+import { replaceMentionTitleInText } from '../utils/noteMentions';
 
 export interface CreateTaskInput {
   title: string;
@@ -51,6 +52,14 @@ export type UpdateTaskPatch = Partial<
   >
 >;
 
+export type PlannerViewCommand =
+  | { kind: 'focus-tasks-day' }
+  | { kind: 'focus-calendar-day' }
+  | { kind: 'open-task-modal'; taskId: string; occurrenceDate: string }
+  | { kind: 'create-todo-modal'; date: string; initialTitle?: string }
+  | { kind: 'open-event-modal'; taskId: string; occurrenceDate: string }
+  | { kind: 'create-event-modal'; date: string; startTime?: string; initialTitle?: string };
+
 interface PlannerContextValue {
   data: PlannerData;
   isLoaded: boolean;
@@ -62,6 +71,21 @@ interface PlannerContextValue {
   openTaskDate: (task: Task) => void;
   selectedDate: string;
   setSelectedDate: (date: string) => void;
+  selectedYear: number;
+  setSelectedYear: (year: number) => void;
+  isCommandPaletteOpen: boolean;
+  openCommandPalette: () => void;
+  closeCommandPalette: () => void;
+  toggleCommandPalette: () => void;
+  pendingViewCommand: PlannerViewCommand | null;
+  consumeViewCommand: () => void;
+  jumpToDate: (dateKey: string, targetTab?: 'tasks' | 'calendar') => void;
+  openTaskModal: (task: Task, occurrenceDate?: string) => void;
+  openCreateModal: (
+    kind: 'todo' | 'event',
+    options?: { date?: string; startTime?: string; initialTitle?: string },
+  ) => void;
+  openYearPlan: (year: number) => void;
   updatePreferences: (patch: Partial<Preferences>) => Promise<void>;
   toggleTheme: () => Promise<void>;
   toggleYearFocus: () => Promise<void>;
@@ -88,6 +112,7 @@ interface PlannerContextValue {
     patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>,
   ) => Promise<void>;
   deleteNote: (id: string) => Promise<void>;
+  restoreNote: (note: KeepNote, dailyNote?: DailyNote) => Promise<void>;
   exportBackup: () => Promise<PlannerBackup>;
   importBackup: (incoming: PlannerData, mode: 'merge' | 'replace') => Promise<PlannerData>;
 }
@@ -174,8 +199,22 @@ export function PlannerProvider({
   const dataRef = useRef<PlannerData>(data);
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('tasks');
+  const activeTabRef = useRef<NavTab>(activeTab);
+  activeTabRef.current = activeTab;
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayKey());
+  const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [pendingViewCommand, setPendingViewCommand] = useState<PlannerViewCommand | null>(null);
+  const lastNonEmptyTitleRef = useRef<Map<string, string>>(new Map());
+
+  const openCommandPalette = useCallback(() => setIsCommandPaletteOpen(true), []);
+  const closeCommandPalette = useCallback(() => setIsCommandPaletteOpen(false), []);
+  const toggleCommandPalette = useCallback(
+    () => setIsCommandPaletteOpen((prev) => !prev),
+    [],
+  );
+  const consumeViewCommand = useCallback(() => setPendingViewCommand(null), []);
 
   const openNote = useCallback((noteId: string) => {
     setActiveNoteId(noteId);
@@ -187,29 +226,86 @@ export function PlannerProvider({
     setActiveTab(task.startTime ? 'calendar' : 'tasks');
   }, []);
 
+  const jumpToDate = useCallback((dateKey: string, targetTab?: 'tasks' | 'calendar') => {
+    const dest = targetTab ?? (activeTabRef.current === 'calendar' ? 'calendar' : 'tasks');
+    setSelectedDate(dateKey);
+    setActiveTab(dest);
+    setPendingViewCommand({
+      kind: dest === 'calendar' ? 'focus-calendar-day' : 'focus-tasks-day',
+    });
+  }, []);
+
+  const openTaskModal = useCallback((task: Task, occurrenceDate?: string) => {
+    const occDate = occurrenceDate ?? task.date;
+    const isEvent = Boolean(task.startTime);
+    setSelectedDate(occDate);
+    setActiveTab(isEvent ? 'calendar' : 'tasks');
+    setPendingViewCommand({
+      kind: isEvent ? 'open-event-modal' : 'open-task-modal',
+      taskId: task.id,
+      occurrenceDate: occDate,
+    });
+  }, []);
+
+  const openCreateModal = useCallback(
+    (
+      kind: 'todo' | 'event',
+      options?: { date?: string; startTime?: string; initialTitle?: string },
+    ) => {
+      const date = options?.date ?? getTodayKey();
+      setSelectedDate(date);
+      setActiveTab(kind === 'event' ? 'calendar' : 'tasks');
+      setPendingViewCommand(
+        kind === 'event'
+          ? {
+              kind: 'create-event-modal',
+              date,
+              startTime: options?.startTime,
+              initialTitle: options?.initialTitle,
+            }
+          : {
+              kind: 'create-todo-modal',
+              date,
+              initialTitle: options?.initialTitle,
+            },
+      );
+    },
+    [],
+  );
+
+  const openYearPlan = useCallback((year: number) => {
+    setSelectedYear(year);
+    setActiveTab('year');
+  }, []);
+
   useEffect(() => {
     let active = true;
+    let hasCheckedLegacyDailyNotes = false;
+    lastNonEmptyTitleRef.current.clear();
     setIsLoaded(false);
 
     const applyLoadedData = (loaded: PlannerData) => {
       if (!active) return;
 
       const missingDailyKeepNotes: KeepNote[] = [];
-      for (const dn of Object.values(loaded.dailyNotes)) {
-        if (dn.content.trim() === '') continue;
-        const alreadyLinked = loaded.keepNotes.some((kn) => isLinkedToDailyDate(kn, dn.date));
-        if (!alreadyLinked) {
-          missingDailyKeepNotes.push({
-            id: getDailyNoteId(dn.date),
-            dailyDate: dn.date,
-            title: dn.date,
-            mode: 'text',
-            content: dn.content,
-            color: 'default',
-            pinned: false,
-            createdAt: dn.updatedAt,
-            updatedAt: dn.updatedAt,
-          });
+      if (!hasCheckedLegacyDailyNotes) {
+        hasCheckedLegacyDailyNotes = true;
+        for (const dn of Object.values(loaded.dailyNotes)) {
+          if (dn.content.trim() === '') continue;
+          const alreadyLinked = loaded.keepNotes.some((kn) => isLinkedToDailyDate(kn, dn.date));
+          if (!alreadyLinked) {
+            missingDailyKeepNotes.push({
+              id: getDailyNoteId(dn.date),
+              dailyDate: dn.date,
+              title: dn.date,
+              mode: 'text',
+              content: dn.content,
+              color: 'default',
+              pinned: false,
+              createdAt: dn.updatedAt,
+              updatedAt: dn.updatedAt,
+            });
+          }
         }
       }
 
@@ -508,6 +604,7 @@ export function PlannerProvider({
         }
       } else if (content.trim() === '' && !existing.pinned && existing.title === date) {
         nextKeepNotes = dataRef.current.keepNotes.filter((kn) => kn.id !== existing.id);
+        delete nextDailyNotes[date];
         keepNotesChanged = true;
       } else if (existing.content !== content) {
         nextKeepNotes = dataRef.current.keepNotes.map((kn) =>
@@ -530,9 +627,10 @@ export function PlannerProvider({
       dataRef.current = nextData;
       setData(nextData);
 
-      await storage.saveDailyNote(note);
       if (keepNotesChanged) {
-        await storage.saveKeepNotes(nextKeepNotes);
+        await storage.saveKeepAndDailyNotes(nextKeepNotes, nextDailyNotes);
+      } else {
+        await storage.saveDailyNote(note);
       }
     },
     [storage],
@@ -655,8 +753,22 @@ export function PlannerProvider({
   const updateNote = useCallback(
     async (id: string, patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>) => {
       const now = new Date().toISOString();
-      const target = dataRef.current.keepNotes.find((note) => note.id === id);
-      const nextNotes = dataRef.current.keepNotes.map((note) =>
+      const currentNotes = dataRef.current.keepNotes;
+      const target = currentNotes.find((note) => note.id === id);
+
+      let oldTitle = '';
+      let newTitle = '';
+      if (target && patch.title !== undefined) {
+        oldTitle = target.title.trim() || lastNonEmptyTitleRef.current.get(id) || '';
+        newTitle = patch.title.trim();
+        if (newTitle === '' && oldTitle !== '') {
+          lastNonEmptyTitleRef.current.set(id, oldTitle);
+        } else if (newTitle !== '') {
+          lastNonEmptyTitleRef.current.delete(id);
+        }
+      }
+
+      let nextNotes = currentNotes.map((note) =>
         note.id === id
           ? {
               ...note,
@@ -665,35 +777,107 @@ export function PlannerProvider({
             }
           : note,
       );
+      const nextDailyNotes: Record<string, DailyNote> = { ...dataRef.current.dailyNotes };
+      let nextTasks = dataRef.current.tasks;
+      let dailyNotesChanged = false;
+      let tasksChanged = false;
 
       const linkedDate = target ? getLinkedDailyDate(target) : undefined;
       if (linkedDate && patch.content !== undefined) {
-        const syncedDailyNote: DailyNote = {
+        nextDailyNotes[linkedDate] = {
           date: linkedDate,
           content: patch.content,
           updatedAt: now,
         };
-        const nextDailyNotes = {
-          ...dataRef.current.dailyNotes,
-          [linkedDate]: syncedDailyNote,
-        };
-        const nextData: PlannerData = {
-          ...dataRef.current,
-          keepNotes: nextNotes,
-          dailyNotes: nextDailyNotes,
-        };
-        dataRef.current = nextData;
-        setData(nextData);
-        await Promise.all([
-          storage.saveKeepNotes(nextNotes),
-          storage.saveDailyNote(syncedDailyNote),
-        ]);
-        return;
+        dailyNotesChanged = true;
       }
 
-      await commitNotes(nextNotes);
+      if (target && patch.title !== undefined && oldTitle !== '' && newTitle !== '' && oldTitle !== newTitle) {
+        nextNotes = nextNotes.map((other) => {
+          if (other.id === id) return other;
+          const updatedContent = replaceMentionTitleInText(
+            other.content,
+            id,
+            oldTitle,
+            newTitle,
+            currentNotes,
+          );
+          if (updatedContent === other.content) return other;
+
+          const otherLinkedDate = getLinkedDailyDate(other);
+          if (otherLinkedDate) {
+            nextDailyNotes[otherLinkedDate] = {
+              date: otherLinkedDate,
+              content: updatedContent,
+              updatedAt: now,
+            };
+            dailyNotesChanged = true;
+          }
+
+          return {
+            ...other,
+            content: updatedContent,
+            updatedAt: now,
+          };
+        });
+
+        for (const [dateKey, dailyNote] of Object.entries(nextDailyNotes)) {
+          const updatedContent = replaceMentionTitleInText(
+            dailyNote.content,
+            id,
+            oldTitle,
+            newTitle,
+            currentNotes,
+          );
+          if (updatedContent !== dailyNote.content) {
+            nextDailyNotes[dateKey] = {
+              ...dailyNote,
+              content: updatedContent,
+              updatedAt: now,
+            };
+            dailyNotesChanged = true;
+          }
+        }
+
+        nextTasks = dataRef.current.tasks.map((task) => {
+          if (!task.notes) return task;
+          const updatedTaskNotes = replaceMentionTitleInText(
+            task.notes,
+            id,
+            oldTitle,
+            newTitle,
+            currentNotes,
+          );
+          if (updatedTaskNotes === task.notes) return task;
+          tasksChanged = true;
+          return {
+            ...task,
+            notes: updatedTaskNotes,
+            updatedAt: now,
+          };
+        });
+      }
+
+      const nextData: PlannerData = {
+        ...dataRef.current,
+        keepNotes: nextNotes,
+        ...(dailyNotesChanged ? { dailyNotes: nextDailyNotes } : {}),
+        ...(tasksChanged ? { tasks: nextTasks } : {}),
+      };
+      dataRef.current = nextData;
+      setData(nextData);
+
+      const writes: Promise<void>[] = [
+        dailyNotesChanged
+          ? storage.saveKeepAndDailyNotes(nextNotes, nextDailyNotes)
+          : storage.saveKeepNotes(nextNotes),
+      ];
+      if (tasksChanged) {
+        writes.push(storage.saveTasks(nextTasks));
+      }
+      await Promise.all(writes);
     },
-    [commitNotes, storage],
+    [storage],
   );
 
   const deleteNote = useCallback(
@@ -713,10 +897,46 @@ export function PlannerProvider({
         };
         dataRef.current = nextData;
         setData(nextData);
-        await Promise.all([
-          storage.saveKeepNotes(nextNotes),
-          storage.saveDailyNotes(nextDailyNotes),
-        ]);
+        await storage.saveKeepAndDailyNotes(nextNotes, nextDailyNotes);
+        return;
+      }
+
+      await commitNotes(nextNotes);
+    },
+    [commitNotes, storage],
+  );
+
+  const restoreNote = useCallback(
+    async (note: KeepNote, dailyNote?: DailyNote) => {
+      const exists = dataRef.current.keepNotes.some((item) => item.id === note.id);
+      const nextNotes = exists
+        ? dataRef.current.keepNotes.map((item) => (item.id === note.id ? note : item))
+        : [note, ...dataRef.current.keepNotes];
+
+      const linkedDate = getLinkedDailyDate(note);
+      const dailyToRestore =
+        dailyNote ??
+        (linkedDate && note.content.trim() !== ''
+          ? {
+              date: linkedDate,
+              content: note.content,
+              updatedAt: note.updatedAt,
+            }
+          : undefined);
+
+      if (dailyToRestore) {
+        const nextDailyNotes = {
+          ...dataRef.current.dailyNotes,
+          [dailyToRestore.date]: dailyToRestore,
+        };
+        const nextData: PlannerData = {
+          ...dataRef.current,
+          keepNotes: nextNotes,
+          dailyNotes: nextDailyNotes,
+        };
+        dataRef.current = nextData;
+        setData(nextData);
+        await storage.saveKeepAndDailyNotes(nextNotes, nextDailyNotes);
         return;
       }
 
@@ -760,6 +980,18 @@ export function PlannerProvider({
         openTaskDate,
         selectedDate,
         setSelectedDate,
+        selectedYear,
+        setSelectedYear,
+        isCommandPaletteOpen,
+        openCommandPalette,
+        closeCommandPalette,
+        toggleCommandPalette,
+        pendingViewCommand,
+        consumeViewCommand,
+        jumpToDate,
+        openTaskModal,
+        openCreateModal,
+        openYearPlan,
         updatePreferences,
         toggleTheme,
         toggleYearFocus,
@@ -780,6 +1012,7 @@ export function PlannerProvider({
         addNote,
         updateNote,
         deleteNote,
+        restoreNote,
         exportBackup,
         importBackup,
       }}

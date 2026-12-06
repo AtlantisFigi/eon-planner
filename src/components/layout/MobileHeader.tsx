@@ -1,9 +1,9 @@
-import { Moon, Sun, WifiOff } from 'lucide-react';
+import { Moon, Search, Sun, WifiOff } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 
 export function MobileHeader() {
-  const { data, toggleTheme } = usePlanner();
+  const { data, toggleTheme, openCommandPalette } = usePlanner();
   const isOnline = useOnlineStatus();
   const isDark = data.preferences.theme === 'dark';
 
@@ -25,6 +25,15 @@ export function MobileHeader() {
               <span>Offline</span>
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={openCommandPalette}
+            aria-label="Search and quick capture"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface text-ink-secondary hover:text-ink transition-colors cursor-pointer"
+          >
+            <Search className="h-4 w-4" strokeWidth={1.85} />
+          </button>
 
           <button
             type="button"

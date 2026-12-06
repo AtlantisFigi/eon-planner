@@ -1,9 +1,14 @@
-import { useState, type DragEvent, type FormEvent } from 'react';
-import { Check, Plus, Repeat, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Check, GripVertical, Plus, Repeat, Trash2 } from 'lucide-react';
+import {
+  createEdgeAutoScroller,
+  findVerticalListDropTarget,
+  isInteractiveTarget,
+  startThresholdDrag,
+  useSuppressClickAfterDrag,
+} from '../../hooks/usePointerDrag';
 import type { Task } from '../../types/planner';
 import { isTaskCompletedOnDate, sortPriorityTasks } from '../../utils/recurrence';
-
-const DRAG_DATA_KEY = 'application/x-eon-todo-reorder';
 
 interface DailyTodoListProps {
   selectedDate: string;
@@ -14,6 +19,14 @@ interface DailyTodoListProps {
   onDeleteTask: (taskId: string) => Promise<void>;
   onReorderTasks: (orderedTaskIds: string[]) => Promise<void>;
   onEditTask: (task: Task) => void;
+}
+
+interface DragGhostState {
+  taskId: string;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
 }
 
 export function DailyTodoList({
@@ -27,13 +40,27 @@ export function DailyTodoList({
   onEditTask,
 }: DailyTodoListProps) {
   const [title, setTitle] = useState('');
-  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragGhost, setDragGhost] = useState<DragGhostState | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
     id: string;
     edge: 'top' | 'bottom';
   } | null>(null);
 
+  const rowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
+  const dropIndicatorRef = useRef<{ id: string; edge: 'top' | 'bottom' } | null>(null);
+  const activeCleanupRef = useRef<(() => void) | null>(null);
+  const { markDragEnded, shouldSuppressClick } = useSuppressClickAfterDrag();
+
   const orderedTasks = sortPriorityTasks(tasks);
+  const orderedIdsRef = useRef<string[]>([]);
+  orderedIdsRef.current = orderedTasks.map((t) => t.id);
+
+  useEffect(() => {
+    return () => {
+      activeCleanupRef.current?.();
+      activeCleanupRef.current = null;
+    };
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -43,50 +70,78 @@ export function DailyTodoList({
     setTitle('');
   };
 
-  const handleDragStart = (event: DragEvent<HTMLLIElement>, taskId: string) => {
-    setDraggedId(taskId);
-    event.dataTransfer.setData(DRAG_DATA_KEY, taskId);
-    event.dataTransfer.setData('text/plain', taskId);
-    event.dataTransfer.effectAllowed = 'move';
-  };
+  const beginDragSession = (
+    event: ReactPointerEvent<HTMLElement>,
+    task: Task,
+    thresholdPx: number,
+  ) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    if (orderedIdsRef.current.length < 2) return;
 
-  const handleDragOver = (event: DragEvent<HTMLLIElement>, targetId: string) => {
-    if (!draggedId || draggedId === targetId) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
+    const rowEl = rowRefs.current.get(task.id);
+    const rowWidth = rowEl ? Math.min(rowEl.getBoundingClientRect().width, 360) : 260;
 
-    const rect = event.currentTarget.getBoundingClientRect();
-    const edge: 'top' | 'bottom' =
-      event.clientY < rect.top + rect.height / 2 ? 'top' : 'bottom';
+    activeCleanupRef.current?.();
+    const autoScroller = createEdgeAutoScroller();
 
-    setDropIndicator((prev) =>
-      prev && prev.id === targetId && prev.edge === edge ? prev : { id: targetId, edge },
-    );
-  };
+    const clearState = () => {
+      autoScroller.stop();
+      dropIndicatorRef.current = null;
+      setDragGhost(null);
+      setDropIndicator(null);
+      activeCleanupRef.current = null;
+    };
 
-  const handleDrop = (event: DragEvent<HTMLLIElement>, targetId: string) => {
-    event.preventDefault();
-    const sourceId = draggedId || event.dataTransfer.getData(DRAG_DATA_KEY);
-    const indicator = dropIndicator;
-    setDraggedId(null);
-    setDropIndicator(null);
+    activeCleanupRef.current = startThresholdDrag({
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      thresholdPx,
+      onStart: (clientX, clientY) => {
+        setDragGhost({
+          taskId: task.id,
+          title: task.title,
+          x: clientX,
+          y: clientY,
+          width: rowWidth,
+        });
+      },
+      onMove: (clientX, clientY) => {
+        autoScroller.update(clientY);
+        setDragGhost((prev) => (prev ? { ...prev, x: clientX, y: clientY } : prev));
+        const nextIndicator = findVerticalListDropTarget(
+          clientY,
+          orderedIdsRef.current,
+          (id) => rowRefs.current.get(id),
+          task.id,
+        );
+        dropIndicatorRef.current = nextIndicator;
+        setDropIndicator((prev) =>
+          prev?.id === nextIndicator?.id && prev?.edge === nextIndicator?.edge
+            ? prev
+            : nextIndicator,
+        );
+      },
+      onEnd: () => {
+        const indicator = dropIndicatorRef.current;
+        clearState();
+        markDragEnded();
 
-    if (!sourceId || sourceId === targetId) return;
+        if (!indicator || indicator.id === task.id) return;
+        const currentIds = orderedIdsRef.current;
+        const withoutSource = currentIds.filter((id) => id !== task.id);
+        const targetIndex = withoutSource.indexOf(indicator.id);
+        if (targetIndex === -1) return;
 
-    const currentIds = orderedTasks.map((task) => task.id);
-    const withoutSource = currentIds.filter((id) => id !== sourceId);
-    const targetIndex = withoutSource.indexOf(targetId);
-    if (targetIndex === -1) return;
-
-    const insertIndex = indicator?.edge === 'bottom' ? targetIndex + 1 : targetIndex;
-    withoutSource.splice(insertIndex, 0, sourceId);
-
-    void onReorderTasks(withoutSource);
-  };
-
-  const handleDragEnd = () => {
-    setDraggedId(null);
-    setDropIndicator(null);
+        const insertIndex = indicator.edge === 'bottom' ? targetIndex + 1 : targetIndex;
+        withoutSource.splice(insertIndex, 0, task.id);
+        void onReorderTasks(withoutSource);
+      },
+      onCancel: () => {
+        clearState();
+        markDragEnded();
+      },
+    });
   };
 
   return (
@@ -95,7 +150,7 @@ export function DailyTodoList({
         <ul className="divide-y divide-hairline/40">
           {orderedTasks.map((task) => {
             const isCompleted = isTaskCompletedOnDate(task, selectedDate);
-            const isDragging = draggedId === task.id;
+            const isDragging = dragGhost?.taskId === task.id;
             const showTopLine = dropIndicator?.id === task.id && dropIndicator.edge === 'top';
             const showBottomLine =
               dropIndicator?.id === task.id && dropIndicator.edge === 'bottom';
@@ -103,12 +158,19 @@ export function DailyTodoList({
             return (
               <li
                 key={task.id}
-                draggable
-                onDragStart={(e) => handleDragStart(e, task.id)}
-                onDragOver={(e) => handleDragOver(e, task.id)}
-                onDrop={(e) => handleDrop(e, task.id)}
-                onDragEnd={handleDragEnd}
-                className={`relative group flex items-start gap-3 py-2.5 px-2 -mx-2 rounded-lg hover:bg-surface-subtle/55 transition-colors cursor-grab active:cursor-grabbing ${
+                ref={(el) => {
+                  if (el) {
+                    rowRefs.current.set(task.id, el);
+                  } else {
+                    rowRefs.current.delete(task.id);
+                  }
+                }}
+                onPointerDown={(e) => {
+                  if (e.pointerType !== 'mouse') return;
+                  if (isInteractiveTarget(e.target)) return;
+                  beginDragSession(e, task, 6);
+                }}
+                className={`relative group flex items-start gap-2.5 py-2.5 px-2 -mx-2 rounded-lg hover:bg-surface-subtle/55 transition-colors sm:cursor-grab sm:active:cursor-grabbing ${
                   isDragging ? 'opacity-40' : ''
                 }`}
               >
@@ -124,6 +186,21 @@ export function DailyTodoList({
                     className="pointer-events-none absolute -bottom-[1px] inset-x-2 h-0.5 rounded-full bg-accent z-10"
                   />
                 )}
+
+                <span
+                  role="button"
+                  tabIndex={-1}
+                  data-no-drag
+                  aria-label={`Drag to reorder "${task.title}"`}
+                  title="Drag to reorder"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    beginDragSession(e, task, 4);
+                  }}
+                  className="mt-0.5 inline-flex h-5 w-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-50 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-ink-secondary touch-none select-none cursor-grab active:cursor-grabbing transition-opacity"
+                >
+                  <GripVertical className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </span>
 
                 <button
                   type="button"
@@ -144,7 +221,10 @@ export function DailyTodoList({
 
                 <button
                   type="button"
-                  onClick={() => onEditTask(task)}
+                  onClick={() => {
+                    if (shouldSuppressClick()) return;
+                    onEditTask(task);
+                  }}
                   className="flex-1 min-w-0 text-left cursor-pointer"
                 >
                   <span className="flex items-center gap-1.5">
@@ -190,6 +270,20 @@ export function DailyTodoList({
             );
           })}
         </ul>
+      )}
+
+      {dragGhost && (
+        <div
+          aria-hidden="true"
+          style={{
+            left: `${Math.max(12, Math.min(dragGhost.x - 36, window.innerWidth - dragGhost.width - 12))}px`,
+            top: `${dragGhost.y - 22}px`,
+            width: `${dragGhost.width}px`,
+          }}
+          className="fixed pointer-events-none z-50 rounded-xl border border-accent/40 bg-surface shadow-lg px-3 py-2 text-sm text-ink truncate"
+        >
+          {dragGhost.title}
+        </div>
       )}
 
       <form

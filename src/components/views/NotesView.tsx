@@ -6,18 +6,37 @@ import {
   CheckSquare,
   Pin,
   Plus,
+  RotateCcw,
   Search,
   StickyNote,
   Trash2,
   X,
 } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
-import type { KeepNote } from '../../types/planner';
+import type { DailyNote, KeepNote } from '../../types/planner';
 import { formatShortDate } from '../../utils/date';
+import { stripMarkdown } from '../../utils/noteMarkdown';
 import { getBacklinksForNote } from '../../utils/noteMentions';
-import { MentionTextarea } from '../notes/MentionTextarea';
+import { RichNoteEditor, type RichNoteEditorHandle } from '../notes/RichNoteEditor';
 
 type SaveState = 'idle' | 'saving' | 'saved';
+type NoteFilter = 'all' | 'notes' | 'daily';
+
+interface DeletedNoteSnapshot {
+  note: KeepNote;
+  dailyNote?: DailyNote;
+  label: string;
+}
+
+function getLinkedDailyDate(note: KeepNote): string | undefined {
+  if (note.dailyDate) return note.dailyDate;
+  if (note.id.startsWith('daily-')) return note.id.slice('daily-'.length);
+  return undefined;
+}
+
+function isDailyKeepNote(note: KeepNote): boolean {
+  return Boolean(getLinkedDailyDate(note));
+}
 
 interface NoteEditorProps {
   note: KeepNote;
@@ -28,8 +47,9 @@ interface NoteEditorProps {
     id: string,
     patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>,
   ) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onDelete: (snapshotNote: KeepNote) => Promise<void>;
   onOpenNote: (noteId: string) => void;
+  onCreateNote: (title: string) => Promise<KeepNote>;
 }
 
 function NoteEditor({
@@ -40,6 +60,7 @@ function NoteEditor({
   onUpdate,
   onDelete,
   onOpenNote,
+  onCreateNote,
 }: NoteEditorProps) {
   const { data, openTaskDate, setSelectedDate, setActiveTab } = usePlanner();
   const [title, setTitle] = useState(note.title);
@@ -47,6 +68,7 @@ function NoteEditor({
   const [saveState, setSaveState] = useState<SaveState>('idle');
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const editorHandleRef = useRef<RichNoteEditorHandle | null>(null);
   const pendingRef = useRef<{ title?: string; content?: string } | null>(null);
   const timerRef = useRef<number | null>(null);
   const currentIdRef = useRef(note.id);
@@ -143,7 +165,7 @@ function NoteEditor({
   const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      document.getElementById('note-body-textarea')?.focus();
+      editorHandleRef.current?.focus();
     }
   };
 
@@ -158,17 +180,20 @@ function NoteEditor({
       timerRef.current = null;
     }
     pendingRef.current = null;
-    void onDelete(note.id);
+    void onDelete({
+      ...note,
+      title,
+      content,
+    });
   };
 
   const backlinks = useMemo(
-    () => getBacklinksForNote({ ...note, title, content }, allNotes, data.tasks),
-    [note, title, content, allNotes, data.tasks],
+    () => getBacklinksForNote(note, allNotes, data.tasks),
+    [note, allNotes, data.tasks],
   );
 
   const hasBacklinks = backlinks.notes.length > 0 || backlinks.tasks.length > 0;
-  const linkedDailyDate =
-    note.dailyDate ?? (note.id.startsWith('daily-') ? note.id.slice('daily-'.length) : undefined);
+  const linkedDailyDate = getLinkedDailyDate(note);
 
   return (
     <div className="space-y-6">
@@ -237,7 +262,7 @@ function NoteEditor({
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         <input
           ref={titleInputRef}
           type="text"
@@ -250,22 +275,19 @@ function NoteEditor({
           className="w-full bg-transparent font-serif text-2xl sm:text-3xl font-normal tracking-tight text-ink placeholder:text-ink-muted/65 focus:outline-none"
         />
 
-        <MentionTextarea
-          id="note-body-textarea"
+        <RichNoteEditor
+          ref={editorHandleRef}
+          noteId={note.id}
           value={content}
           onChange={handleContentChange}
           onBlur={flushPending}
-          autoResize
-          minHeightPx={240}
-          placeholder="Write your note... Type @ to link another note"
-          ariaLabel="Note content"
           notes={allNotes}
           excludeNoteId={note.id}
           onOpenNote={(targetId) => {
             flushPending();
             onOpenNote(targetId);
           }}
-          className="w-full min-h-[240px] resize-none overflow-hidden rounded-xl px-2.5 py-2 -mx-2.5 bg-transparent hover:bg-surface-subtle/35 focus:bg-surface-subtle/50 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/65 focus:outline-none transition-colors"
+          onCreateNote={onCreateNote}
         />
       </div>
 
@@ -321,6 +343,12 @@ function NoteEditor({
   );
 }
 
+const FILTER_OPTIONS: { value: NoteFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'notes', label: 'Notes' },
+  { value: 'daily', label: 'Daily' },
+];
+
 export function NotesView() {
   const {
     data,
@@ -330,10 +358,23 @@ export function NotesView() {
     addNote,
     updateNote,
     deleteNote,
+    restoreNote,
   } = usePlanner();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
   const [newlyCreatedId, setNewlyCreatedId] = useState<string | null>(null);
+  const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedNoteSnapshot | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const clearUndoTimer = () => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearUndoTimer, []);
 
   const activeNote = useMemo(
     () => (activeNoteId ? data.keepNotes.find((n) => n.id === activeNoteId) ?? null : null),
@@ -343,14 +384,20 @@ export function NotesView() {
   const { pinnedNotes, regularNotes } = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = data.keepNotes
-      .filter((note) => (q === '' ? true : note.title.toLowerCase().includes(q)))
+      .filter((note) => {
+        if (noteFilter === 'notes' && isDailyKeepNote(note)) return false;
+        if (noteFilter === 'daily' && !isDailyKeepNote(note)) return false;
+        if (q === '') return true;
+        if (note.title.toLowerCase().includes(q)) return true;
+        return stripMarkdown(note.content).toLowerCase().includes(q);
+      })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
     return {
       pinnedNotes: filtered.filter((note) => note.pinned),
       regularNotes: filtered.filter((note) => !note.pinned),
     };
-  }, [data.keepNotes, searchQuery]);
+  }, [data.keepNotes, searchQuery, noteFilter]);
 
   const handleCreateNote = async () => {
     const created = await addNote();
@@ -358,85 +405,153 @@ export function NotesView() {
     setActiveNoteId(created.id);
   };
 
-  if (activeNote) {
-    return (
-      <NoteEditor
-        note={activeNote}
-        allNotes={data.keepNotes}
-        autoFocusTitle={activeNote.id === newlyCreatedId}
-        onBack={() => {
-          setNewlyCreatedId(null);
-          setActiveNoteId(null);
-        }}
-        onUpdate={updateNote}
-        onDelete={deleteNote}
-        onOpenNote={(targetId) => {
-          setNewlyCreatedId(null);
-          openNote(targetId);
-        }}
-      />
-    );
-  }
+  const handleDeleteNoteWithUndo = async (targetNote: KeepNote) => {
+    clearUndoTimer();
+    const linkedDate = getLinkedDailyDate(targetNote);
+    const dailyNote = linkedDate ? data.dailyNotes[linkedDate] : undefined;
 
-  const renderNoteRow = (note: KeepNote) => (
+    setDeletedSnapshot({
+      note: targetNote,
+      dailyNote,
+      label: isDailyKeepNote(targetNote) ? 'Daily note deleted' : 'Note deleted',
+    });
+
+    await deleteNote(targetNote.id);
+
+    undoTimerRef.current = window.setTimeout(() => {
+      setDeletedSnapshot(null);
+      undoTimerRef.current = null;
+    }, 6000);
+  };
+
+  const handleUndoDelete = async () => {
+    if (!deletedSnapshot) return;
+    const snapshot = deletedSnapshot;
+    clearUndoTimer();
+    setDeletedSnapshot(null);
+    await restoreNote(snapshot.note, snapshot.dailyNote);
+  };
+
+  const undoToast = deletedSnapshot ? (
     <div
-      key={note.id}
-      className="group flex items-start gap-3 py-3.5 px-2 -mx-2 rounded-xl hover:bg-surface-subtle/55 transition-colors"
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-xl border border-hairline bg-surface px-4 py-2.5 shadow-xl text-xs sm:text-sm text-ink"
     >
+      <span>{deletedSnapshot.label}</span>
+      <button
+        type="button"
+        onClick={() => void handleUndoDelete()}
+        className="inline-flex items-center gap-1 font-medium text-accent hover:text-accent-hover transition-colors cursor-pointer"
+      >
+        <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
+        <span>Undo</span>
+      </button>
       <button
         type="button"
         onClick={() => {
-          setNewlyCreatedId(null);
-          setActiveNoteId(note.id);
+          clearUndoTimer();
+          setDeletedSnapshot(null);
         }}
-        className="flex-1 min-w-0 text-left cursor-pointer space-y-1"
+        aria-label="Dismiss"
+        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
       >
-        <div className="flex items-center gap-2">
-          <span className="text-[15px] font-medium text-ink truncate">
-            {note.title.trim() || 'Untitled note'}
-          </span>
-          {note.pinned && (
-            <Pin className="h-3 w-3 shrink-0 text-accent" strokeWidth={2} aria-label="Pinned" />
-          )}
-          <span className="text-[11px] text-ink-muted shrink-0">
-            {formatShortDate(note.updatedAt.slice(0, 10))}
-          </span>
-        </div>
-
-        {note.content.trim() !== '' && (
-          <p className="text-sm text-ink-secondary line-clamp-2 leading-relaxed whitespace-pre-line">
-            {note.content.trim()}
-          </p>
-        )}
+        <X className="h-3.5 w-3.5" />
       </button>
-
-      <div className="flex items-center gap-0.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
-        <button
-          type="button"
-          onClick={() => void updateNote(note.id, { pinned: !note.pinned })}
-          aria-label={note.pinned ? `Unpin "${note.title || 'note'}"` : `Pin "${note.title || 'note'}"`}
-          title={note.pinned ? 'Unpin' : 'Pin'}
-          className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-            note.pinned
-              ? 'text-accent hover:bg-surface'
-              : 'text-ink-muted hover:text-ink hover:bg-surface'
-          }`}
-        >
-          <Pin className="h-3.5 w-3.5" strokeWidth={1.85} />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => void deleteNote(note.id)}
-          aria-label={`Delete "${note.title || 'note'}"`}
-          title="Delete"
-          className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface transition-colors cursor-pointer"
-        >
-          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
-        </button>
-      </div>
     </div>
-  );
+  ) : null;
+
+  if (activeNote) {
+    return (
+      <>
+        <NoteEditor
+          key={activeNote.id}
+          note={activeNote}
+          allNotes={data.keepNotes}
+          autoFocusTitle={
+            activeNote.id === newlyCreatedId ||
+            (activeNote.title === '' && activeNote.content === '')
+          }
+          onBack={() => {
+            setNewlyCreatedId(null);
+            setActiveNoteId(null);
+          }}
+          onUpdate={updateNote}
+          onDelete={handleDeleteNoteWithUndo}
+          onOpenNote={(targetId) => {
+            setNewlyCreatedId(null);
+            openNote(targetId);
+          }}
+          onCreateNote={(newTitle) => addNote({ title: newTitle })}
+        />
+        {undoToast}
+      </>
+    );
+  }
+
+  const renderNoteRow = (note: KeepNote) => {
+    const preview = stripMarkdown(note.content);
+
+    return (
+      <div
+        key={note.id}
+        className="group flex items-start gap-3 py-3.5 px-2 -mx-2 rounded-xl hover:bg-surface-subtle/55 transition-colors"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setNewlyCreatedId(null);
+            setActiveNoteId(note.id);
+          }}
+          className="flex-1 min-w-0 text-left cursor-pointer space-y-1"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-[15px] font-medium text-ink truncate">
+              {note.title.trim() || 'Untitled note'}
+            </span>
+            {note.pinned && (
+              <Pin className="h-3 w-3 shrink-0 text-accent" strokeWidth={2} aria-label="Pinned" />
+            )}
+            <span className="text-[11px] text-ink-muted shrink-0">
+              {formatShortDate(note.updatedAt.slice(0, 10))}
+            </span>
+          </div>
+
+          {preview !== '' && (
+            <p className="text-sm text-ink-secondary line-clamp-2 leading-relaxed whitespace-pre-line">
+              {preview}
+            </p>
+          )}
+        </button>
+
+        <div className="flex items-center gap-0.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
+          <button
+            type="button"
+            onClick={() => void updateNote(note.id, { pinned: !note.pinned })}
+            aria-label={note.pinned ? `Unpin "${note.title || 'note'}"` : `Pin "${note.title || 'note'}"`}
+            title={note.pinned ? 'Unpin' : 'Pin'}
+            className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+              note.pinned
+                ? 'text-accent hover:bg-surface'
+                : 'text-ink-muted hover:text-ink hover:bg-surface'
+            }`}
+          >
+            <Pin className="h-3.5 w-3.5" strokeWidth={1.85} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleDeleteNoteWithUndo(note)}
+            aria-label={`Delete "${note.title || 'note'}"`}
+            title="Delete"
+            className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface transition-colors cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const totalMatching = pinnedNotes.length + regularNotes.length;
 
@@ -457,29 +572,56 @@ export function NotesView() {
         </button>
       </header>
 
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
-          strokeWidth={1.85}
-        />
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search notes by title..."
-          aria-label="Search notes by title"
-          className="w-full rounded-xl border border-hairline bg-surface pl-9 pr-9 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent transition-colors"
-        />
-        {searchQuery !== '' && (
-          <button
-            type="button"
-            onClick={() => setSearchQuery('')}
-            aria-label="Clear search"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div className="relative flex-1 min-w-0">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
+            strokeWidth={1.85}
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search notes..."
+            aria-label="Search notes"
+            className="w-full rounded-xl border border-hairline bg-surface pl-9 pr-9 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent transition-colors"
+          />
+          {searchQuery !== '' && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div
+          role="group"
+          aria-label="Filter notes"
+          className="inline-flex self-start sm:self-auto items-center rounded-xl border border-hairline bg-surface-subtle p-1"
+        >
+          {FILTER_OPTIONS.map((option) => {
+            const active = noteFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setNoteFilter(option.value)}
+                aria-pressed={active}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-surface text-ink shadow-xs'
+                    : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {data.keepNotes.length === 0 ? (
@@ -502,7 +644,11 @@ export function NotesView() {
         </div>
       ) : totalMatching === 0 ? (
         <p className="py-6 text-sm text-ink-muted">
-          No notes matching &ldquo;{searchQuery.trim()}&rdquo;.
+          {searchQuery.trim() !== ''
+            ? `No notes matching "${searchQuery.trim()}".`
+            : noteFilter === 'daily'
+              ? 'No daily notes yet.'
+              : 'No standalone notes yet.'}
         </p>
       ) : (
         <div className="space-y-6">
@@ -531,6 +677,8 @@ export function NotesView() {
           )}
         </div>
       )}
+
+      {undoToast}
     </div>
   );
 }

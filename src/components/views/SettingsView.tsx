@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cloud,
-  CloudOff,
   Download,
   LogOut,
   Moon,
@@ -182,7 +181,7 @@ export function SettingsView() {
         `Local data merged to cloud. Synced ${formatCount(mergedSummary.tasks, 'task')}, ${formatCount(mergedSummary.yearPlans, 'year plan')}, ${formatCount(mergedSummary.dailyNotes, 'daily note')}, and ${formatCount(mergedSummary.keepNotes, 'note')}.`,
       );
     } catch {
-      setErrorMessage('Could not upload local data to Firebase. Please try again.');
+      setErrorMessage('Could not upload local data to the cloud. Please try again.');
     } finally {
       setIsUploadingLocal(false);
     }
@@ -257,11 +256,8 @@ export function SettingsView() {
   };
 
   return (
-    <div className="max-w-2xl space-y-8">
-      <header className="space-y-1.5 pb-6 border-b border-hairline">
-        <p className="text-xs font-medium uppercase tracking-wider text-ink-muted">
-          Preferences &amp; workspace
-        </p>
+    <div className="space-y-8">
+      <header className="pb-5 border-b border-hairline">
         <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-ink">
           Settings
         </h1>
@@ -359,20 +355,15 @@ export function SettingsView() {
               </div>
               <p className="text-sm text-ink-secondary leading-relaxed">
                 {!isConfigured
-                  ? 'Running in local-only mode. Add your Firebase Spark Plan keys to .env.local (see DEPLOY.md) to enable free realtime sync across devices.'
+                  ? 'Cloud sync is currently unavailable. Your data is saved locally in this browser.'
                   : user
-                    ? 'Your planner syncs automatically across devices with offline caching enabled.'
-                    : 'Sign in with Google to sync your tasks, calendar, and notes across your phone and laptop on the free Firebase Spark Plan.'}
+                    ? 'Your planner syncs automatically across devices and works offline.'
+                    : 'Sign in with Google to sync your tasks, calendar, and notes across your phone and laptop.'}
               </p>
             </div>
           </div>
 
-          {!isConfigured ? (
-            <div className="flex items-center gap-2 rounded-xl border border-hairline bg-surface-subtle px-3.5 py-2.5 text-xs text-ink-secondary">
-              <CloudOff className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.85} />
-              <span>Firebase environment variables are not configured yet.</span>
-            </div>
-          ) : isAuthLoading ? (
+          {!isConfigured ? null : isAuthLoading ? (
             <p className="text-xs text-ink-muted">Checking sign-in status...</p>
           ) : user ? (
             <div className="space-y-3">
@@ -491,9 +482,9 @@ export function SettingsView() {
 
         <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 space-y-4">
           <div className="space-y-1">
-            <h2 className="text-base font-medium text-ink">Backup (JSON)</h2>
+            <h2 className="text-base font-medium text-ink">Backup</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Export a full portable JSON snapshot anytime or restore from a saved backup file.
+              Export a copy of your planner anytime or restore from a saved backup file.
             </p>
             <p className="text-xs text-ink-muted pt-0.5">
               {formatCount(currentSummary.tasks, 'task')} ·{' '}

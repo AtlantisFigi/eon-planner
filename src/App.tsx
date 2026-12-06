@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { AppShell } from './components/layout/AppShell';
+import { CommandPalette } from './components/layout/CommandPalette';
 import { CalendarView } from './components/views/CalendarView';
 import { NotesView } from './components/views/NotesView';
 import { SettingsView } from './components/views/SettingsView';
@@ -13,19 +14,22 @@ function PlannerApp() {
   const { activeTab, setActiveTab } = usePlanner();
 
   return (
-    <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>
-      {activeTab === 'tasks' ? (
-        <TasksView />
-      ) : activeTab === 'calendar' ? (
-        <CalendarView />
-      ) : activeTab === 'year' ? (
-        <YearView />
-      ) : activeTab === 'notes' ? (
-        <NotesView />
-      ) : (
-        <SettingsView />
-      )}
-    </AppShell>
+    <>
+      <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>
+        {activeTab === 'tasks' ? (
+          <TasksView />
+        ) : activeTab === 'calendar' ? (
+          <CalendarView />
+        ) : activeTab === 'year' ? (
+          <YearView />
+        ) : activeTab === 'notes' ? (
+          <NotesView />
+        ) : (
+          <SettingsView />
+        )}
+      </AppShell>
+      <CommandPalette />
+    </>
   );
 }
 

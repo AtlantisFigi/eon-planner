@@ -1,21 +1,44 @@
-import { useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ChevronLeft, ChevronRight, Compass, Plus } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
+import {
+  createEdgeAutoScroller,
+  findVerticalListDropTarget,
+  startThresholdDrag,
+} from '../../hooks/usePointerDrag';
+import type { YearPlan } from '../../types/planner';
 import { YearPlanItem } from '../year/YearPlanItem';
 
-const YEAR_DRAG_KEY = 'application/x-eon-year-plan-reorder';
+interface DragGhostState {
+  planId: string;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+}
 
 export function YearView() {
-  const { data, addYearPlan, updateYearPlan, deleteYearPlan, reorderYearPlans } = usePlanner();
+  const {
+    data,
+    selectedYear,
+    setSelectedYear,
+    addYearPlan,
+    updateYearPlan,
+    deleteYearPlan,
+    reorderYearPlans,
+  } = usePlanner();
   const currentYear = new Date().getFullYear();
 
-  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [newlyCreatedId, setNewlyCreatedId] = useState<string | null>(null);
-  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragGhost, setDragGhost] = useState<DragGhostState | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
     id: string;
     edge: 'top' | 'bottom';
   } | null>(null);
+
+  const itemRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const dropIndicatorRef = useRef<{ id: string; edge: 'top' | 'bottom' } | null>(null);
+  const activeCleanupRef = useRef<(() => void) | null>(null);
 
   const yearPlans = useMemo(
     () =>
@@ -27,6 +50,18 @@ export function YearView() {
         }),
     [data.yearPlans, selectedYear],
   );
+
+  const orderedIdsRef = useRef<string[]>([]);
+  orderedIdsRef.current = yearPlans.map((plan) => plan.id);
+  const selectedYearRef = useRef(selectedYear);
+  selectedYearRef.current = selectedYear;
+
+  useEffect(() => {
+    return () => {
+      activeCleanupRef.current?.();
+      activeCleanupRef.current = null;
+    };
+  }, []);
 
   const handleAddIntention = async () => {
     const created = await addYearPlan(selectedYear);
@@ -42,46 +77,74 @@ export function YearView() {
     void reorderYearPlans(selectedYear, nextIds);
   };
 
-  const handleDragStart = (event: DragEvent<HTMLElement>, planId: string) => {
-    setDraggedId(planId);
-    event.dataTransfer.setData(YEAR_DRAG_KEY, planId);
-    event.dataTransfer.setData('text/plain', planId);
-    event.dataTransfer.effectAllowed = 'move';
-  };
+  const handlePlanPointerDown = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    plan: YearPlan,
+  ) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    if (orderedIdsRef.current.length < 2) return;
 
-  const handleDragOver = (event: DragEvent<HTMLElement>, targetId: string) => {
-    if (!draggedId || draggedId === targetId) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    const rect = event.currentTarget.getBoundingClientRect();
-    const edge: 'top' | 'bottom' =
-      event.clientY < rect.top + rect.height / 2 ? 'top' : 'bottom';
-    setDropIndicator((prev) =>
-      prev && prev.id === targetId && prev.edge === edge ? prev : { id: targetId, edge },
-    );
-  };
+    const itemEl = itemRefs.current.get(plan.id);
+    const itemWidth = itemEl ? Math.min(itemEl.getBoundingClientRect().width, 360) : 260;
 
-  const handleDrop = (event: DragEvent<HTMLElement>, targetId: string) => {
-    event.preventDefault();
-    const sourceId = draggedId || event.dataTransfer.getData(YEAR_DRAG_KEY);
-    const indicator = dropIndicator;
-    setDraggedId(null);
-    setDropIndicator(null);
+    activeCleanupRef.current?.();
+    const autoScroller = createEdgeAutoScroller();
 
-    if (!sourceId || sourceId === targetId) return;
-    const currentIds = yearPlans.map((plan) => plan.id);
-    const withoutSource = currentIds.filter((id) => id !== sourceId);
-    const targetIndex = withoutSource.indexOf(targetId);
-    if (targetIndex === -1) return;
+    const clearState = () => {
+      autoScroller.stop();
+      dropIndicatorRef.current = null;
+      setDragGhost(null);
+      setDropIndicator(null);
+      activeCleanupRef.current = null;
+    };
 
-    const insertIndex = indicator?.edge === 'bottom' ? targetIndex + 1 : targetIndex;
-    withoutSource.splice(insertIndex, 0, sourceId);
-    void reorderYearPlans(selectedYear, withoutSource);
-  };
+    activeCleanupRef.current = startThresholdDrag({
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      thresholdPx: 4,
+      onStart: (clientX, clientY) => {
+        setDragGhost({
+          planId: plan.id,
+          title: plan.title.trim() || 'Untitled intention',
+          x: clientX,
+          y: clientY,
+          width: itemWidth,
+        });
+      },
+      onMove: (clientX, clientY) => {
+        autoScroller.update(clientY);
+        setDragGhost((prev) => (prev ? { ...prev, x: clientX, y: clientY } : prev));
+        const nextIndicator = findVerticalListDropTarget(
+          clientY,
+          orderedIdsRef.current,
+          (id) => itemRefs.current.get(id),
+          plan.id,
+        );
+        dropIndicatorRef.current = nextIndicator;
+        setDropIndicator((prev) =>
+          prev?.id === nextIndicator?.id && prev?.edge === nextIndicator?.edge
+            ? prev
+            : nextIndicator,
+        );
+      },
+      onEnd: () => {
+        const indicator = dropIndicatorRef.current;
+        const targetYear = selectedYearRef.current;
+        clearState();
 
-  const handleDragEnd = () => {
-    setDraggedId(null);
-    setDropIndicator(null);
+        if (!indicator || indicator.id === plan.id) return;
+        const currentIds = orderedIdsRef.current;
+        const withoutSource = currentIds.filter((id) => id !== plan.id);
+        const targetIndex = withoutSource.indexOf(indicator.id);
+        if (targetIndex === -1) return;
+
+        const insertIndex = indicator.edge === 'bottom' ? targetIndex + 1 : targetIndex;
+        withoutSource.splice(insertIndex, 0, plan.id);
+        void reorderYearPlans(targetYear, withoutSource);
+      },
+      onCancel: clearState,
+    });
   };
 
   return (
@@ -112,7 +175,7 @@ export function YearView() {
             type="button"
             onClick={() => {
               setNewlyCreatedId(null);
-              setSelectedYear((y) => y - 1);
+              setSelectedYear(selectedYear - 1);
             }}
             aria-label="Previous year"
             className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
@@ -124,7 +187,7 @@ export function YearView() {
             type="button"
             onClick={() => {
               setNewlyCreatedId(null);
-              setSelectedYear((y) => y + 1);
+              setSelectedYear(selectedYear + 1);
             }}
             aria-label="Next year"
             className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
@@ -164,15 +227,19 @@ export function YearView() {
                 index={index}
                 total={yearPlans.length}
                 autoFocusTitle={plan.id === newlyCreatedId}
-                isDragging={draggedId === plan.id}
+                isDragging={dragGhost?.planId === plan.id}
                 dropEdge={dropIndicator?.id === plan.id ? dropIndicator.edge : null}
+                containerRef={(el) => {
+                  if (el) {
+                    itemRefs.current.set(plan.id, el);
+                  } else {
+                    itemRefs.current.delete(plan.id);
+                  }
+                }}
                 onUpdate={updateYearPlan}
                 onDelete={deleteYearPlan}
                 onMove={(dir) => handleMove(index, dir)}
-                onDragStart={(e) => handleDragStart(e, plan.id)}
-                onDragOver={(e) => handleDragOver(e, plan.id)}
-                onDrop={(e) => handleDrop(e, plan.id)}
-                onDragEnd={handleDragEnd}
+                onHandlePointerDown={(e) => handlePlanPointerDown(e, plan)}
               />
             ))}
           </div>
@@ -187,6 +254,20 @@ export function YearView() {
               <span>Add intention</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {dragGhost && (
+        <div
+          aria-hidden="true"
+          style={{
+            left: `${Math.max(12, Math.min(dragGhost.x - 36, window.innerWidth - dragGhost.width - 12))}px`,
+            top: `${dragGhost.y - 22}px`,
+            width: `${dragGhost.width}px`,
+          }}
+          className="fixed pointer-events-none z-50 rounded-xl border border-accent/40 bg-surface shadow-lg px-3 py-2 font-serif text-base text-ink truncate"
+        >
+          {dragGhost.title}
         </div>
       )}
     </div>

@@ -111,11 +111,11 @@ export class FirebaseStorageProvider implements StorageProvider {
     }
   }
 
-  private async syncById<T extends { id: string }>(
+  private buildIdSyncOps<T extends { id: string }>(
     colName: 'tasks' | 'yearPlans' | 'keepNotes',
     items: T[],
     cache: Map<string, string>,
-  ): Promise<void> {
+  ): { ops: BatchOp[]; nextCache: Map<string, string> } {
     const nextCache = new Map<string, string>();
     const ops: BatchOp[] = [];
 
@@ -141,6 +141,46 @@ export class FirebaseStorageProvider implements StorageProvider {
       }
     }
 
+    return { ops, nextCache };
+  }
+
+  private buildDailyNotesSyncOps(
+    dailyNotes: Record<string, DailyNote>,
+  ): { ops: BatchOp[]; nextCache: Map<string, string> } {
+    const nextCache = new Map<string, string>();
+    const ops: BatchOp[] = [];
+
+    for (const [dateKey, note] of Object.entries(dailyNotes)) {
+      const cleaned = stripUndefined({ ...note, date: dateKey });
+      const json = JSON.stringify(cleaned);
+      nextCache.set(dateKey, json);
+      if (this.lastDailyNotes.get(dateKey) !== json) {
+        ops.push({
+          type: 'set',
+          ref: this.userDoc('dailyNotes', dateKey),
+          data: cleaned as unknown as Record<string, unknown>,
+        });
+      }
+    }
+
+    for (const existingDate of this.lastDailyNotes.keys()) {
+      if (!nextCache.has(existingDate)) {
+        ops.push({
+          type: 'delete',
+          ref: this.userDoc('dailyNotes', existingDate),
+        });
+      }
+    }
+
+    return { ops, nextCache };
+  }
+
+  private async syncById<T extends { id: string }>(
+    colName: 'tasks' | 'yearPlans' | 'keepNotes',
+    items: T[],
+    cache: Map<string, string>,
+  ): Promise<void> {
+    const { ops, nextCache } = this.buildIdSyncOps(colName, items, cache);
     await this.commitOps(ops);
     cache.clear();
     for (const [id, json] of nextCache.entries()) {
@@ -226,37 +266,24 @@ export class FirebaseStorageProvider implements StorageProvider {
   }
 
   async saveDailyNotes(dailyNotes: Record<string, DailyNote>): Promise<void> {
-    const nextCache = new Map<string, string>();
-    const ops: BatchOp[] = [];
-
-    for (const [dateKey, note] of Object.entries(dailyNotes)) {
-      const cleaned = stripUndefined({ ...note, date: dateKey });
-      const json = JSON.stringify(cleaned);
-      nextCache.set(dateKey, json);
-      if (this.lastDailyNotes.get(dateKey) !== json) {
-        ops.push({
-          type: 'set',
-          ref: this.userDoc('dailyNotes', dateKey),
-          data: cleaned as unknown as Record<string, unknown>,
-        });
-      }
-    }
-
-    for (const existingDate of this.lastDailyNotes.keys()) {
-      if (!nextCache.has(existingDate)) {
-        ops.push({
-          type: 'delete',
-          ref: this.userDoc('dailyNotes', existingDate),
-        });
-      }
-    }
-
+    const { ops, nextCache } = this.buildDailyNotesSyncOps(dailyNotes);
     await this.commitOps(ops);
     this.lastDailyNotes = nextCache;
   }
 
   async saveKeepNotes(keepNotes: KeepNote[]): Promise<void> {
     await this.syncById('keepNotes', keepNotes, this.lastKeepNotes);
+  }
+
+  async saveKeepAndDailyNotes(
+    keepNotes: KeepNote[],
+    dailyNotes: Record<string, DailyNote>,
+  ): Promise<void> {
+    const keepSync = this.buildIdSyncOps('keepNotes', keepNotes, this.lastKeepNotes);
+    const dailySync = this.buildDailyNotesSyncOps(dailyNotes);
+    await this.commitOps([...keepSync.ops, ...dailySync.ops]);
+    this.lastKeepNotes = keepSync.nextCache;
+    this.lastDailyNotes = dailySync.nextCache;
   }
 
   async savePreferences(preferences: Preferences): Promise<void> {

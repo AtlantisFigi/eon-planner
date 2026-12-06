@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Plus, Repeat } from 'lucide-react';
+import {
+  createEdgeAutoScroller,
+  startTimelinePointerDrag,
+  useSuppressClickAfterDrag,
+} from '../../hooks/usePointerDrag';
 import type { Task } from '../../types/planner';
 import {
   formatHourLabel,
@@ -18,8 +23,6 @@ import {
   layoutTimelineTasks,
 } from '../../utils/timeline';
 
-const WEEK_EVENT_DRAG_KEY = 'application/x-eon-week-event-move';
-
 interface CalendarWeekViewProps {
   weekDates: string[];
   todayKey: string;
@@ -28,6 +31,15 @@ interface CalendarWeekViewProps {
   onCreateAtSlot: (dateKey: string, startTime: string) => void;
   onEditEvent: (task: Task, occurrenceDate: string) => void;
   onMoveEvent: (taskId: string, nextDate: string, nextStartTime: string) => Promise<void>;
+}
+
+interface WeekDragPreviewState {
+  taskId: string;
+  sourceDateKey: string;
+  title: string;
+  dateKey: string;
+  minutes: number;
+  durationMinutes: number;
 }
 
 function getCurrentMinutes(): number {
@@ -45,14 +57,25 @@ export function CalendarWeekView({
   onMoveEvent,
 }: CalendarWeekViewProps) {
   const columnRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const [dropPreview, setDropPreview] = useState<{ dateKey: string; minutes: number } | null>(null);
+  const [dragPreview, setDragPreview] = useState<WeekDragPreviewState | null>(null);
   const [nowMinutes, setNowMinutes] = useState<number>(() => getCurrentMinutes());
+
+  const dragPreviewRef = useRef<WeekDragPreviewState | null>(null);
+  const activeCleanupRef = useRef<(() => void) | null>(null);
+  const { markDragEnded, shouldSuppressClick } = useSuppressClickAfterDrag();
 
   useEffect(() => {
     const interval = window.setInterval(() => {
       setNowMinutes(getCurrentMinutes());
     }, 60_000);
     return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      activeCleanupRef.current?.();
+      activeCleanupRef.current = null;
+    };
   }, []);
 
   const weekEventsByDate = useMemo(() => {
@@ -78,50 +101,131 @@ export function CalendarWeekView({
     [startHour, endHour],
   );
 
+  const boundsRef = useRef({ startHour, endHour });
+  boundsRef.current = { startHour, endHour };
+  const weekDatesRef = useRef(weekDates);
+  weekDatesRef.current = weekDates;
+
   const totalHeight = hours.length * HOUR_HEIGHT;
 
-  const computeSnappedMinutes = (dateKey: string, clientY: number): number | null => {
+  const findColumnByX = (clientX: number, fallbackDateKey: string): string => {
+    const dates = weekDatesRef.current;
+    let firstKey: string | null = null;
+    let firstRect: DOMRect | null = null;
+    let lastKey: string | null = null;
+
+    for (const dateKey of dates) {
+      const el = columnRefs.current[dateKey];
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (!firstRect) {
+        firstRect = rect;
+        firstKey = dateKey;
+      }
+      lastKey = dateKey;
+      if (clientX >= rect.left && clientX <= rect.right) {
+        return dateKey;
+      }
+    }
+
+    if (firstRect && firstKey && clientX < firstRect.left) return firstKey;
+    if (lastKey) return lastKey;
+    return fallbackDateKey;
+  };
+
+  const computeSnappedMinutes = (
+    dateKey: string,
+    clientY: number,
+    grabOffsetY: number,
+  ): number | null => {
     const el = columnRefs.current[dateKey];
     if (!el) return null;
+    const { startHour: sHour, endHour: eHour } = boundsRef.current;
     const rect = el.getBoundingClientRect();
-    const offsetY = clientY - rect.top;
-    const rawMinutes = startHour * 60 + offsetY;
-    const snapped = Math.floor(rawMinutes / 30) * 30;
-    const minMinutes = startHour * 60;
-    const maxMinutes = endHour * 60 - 30;
+    const offsetY = clientY - grabOffsetY - rect.top;
+    const rawMinutes = sHour * 60 + offsetY;
+    const snapped = Math.round(rawMinutes / 30) * 30;
+    const minMinutes = sHour * 60;
+    const maxMinutes = eHour * 60 - 30;
     return Math.max(minMinutes, Math.min(maxMinutes, snapped));
   };
 
-  const handleDragOver = (event: DragEvent<HTMLDivElement>, dateKey: string) => {
-    if (!event.dataTransfer.types.includes(WEEK_EVENT_DRAG_KEY)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    const snapped = computeSnappedMinutes(dateKey, event.clientY);
-    if (snapped !== null) {
-      setDropPreview((prev) =>
-        prev && prev.dateKey === dateKey && prev.minutes === snapped
+  const handleEventPointerDown = (
+    event: ReactPointerEvent<HTMLDivElement>,
+    task: Task,
+    sourceDateKey: string,
+    durationMinutes: number,
+  ) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+
+    const eventRect = event.currentTarget.getBoundingClientRect();
+    const grabOffsetY = event.clientY - eventRect.top;
+
+    activeCleanupRef.current?.();
+    const autoScroller = createEdgeAutoScroller();
+
+    const clearDrag = () => {
+      autoScroller.stop();
+      dragPreviewRef.current = null;
+      setDragPreview(null);
+      activeCleanupRef.current = null;
+    };
+
+    const updatePreview = (clientX: number, clientY: number) => {
+      autoScroller.update(clientY);
+      const targetDateKey = task.recurrence
+        ? sourceDateKey
+        : findColumnByX(clientX, sourceDateKey);
+      const snapped = computeSnappedMinutes(targetDateKey, clientY, grabOffsetY);
+      if (snapped === null) return;
+
+      const next: WeekDragPreviewState = {
+        taskId: task.id,
+        sourceDateKey,
+        title: task.title,
+        dateKey: targetDateKey,
+        minutes: snapped,
+        durationMinutes,
+      };
+      dragPreviewRef.current = next;
+      setDragPreview((prev) =>
+        prev &&
+        prev.taskId === next.taskId &&
+        prev.dateKey === next.dateKey &&
+        prev.minutes === next.minutes
           ? prev
-          : { dateKey, minutes: snapped },
+          : next,
       );
-    }
-  };
+    };
 
-  const handleDragLeave = (event: DragEvent<HTMLDivElement>, dateKey: string) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      setDropPreview((prev) => (prev?.dateKey === dateKey ? null : prev));
-    }
-  };
-
-  const handleDrop = (event: DragEvent<HTMLDivElement>, dateKey: string) => {
-    const taskId = event.dataTransfer.getData(WEEK_EVENT_DRAG_KEY);
-    setDropPreview(null);
-    if (!taskId) return;
-
-    event.preventDefault();
-    const snapped = computeSnappedMinutes(dateKey, event.clientY);
-    if (snapped !== null) {
-      void onMoveEvent(taskId, dateKey, minutesToTime(snapped));
-    }
+    activeCleanupRef.current = startTimelinePointerDrag({
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      startX: event.clientX,
+      startY: event.clientY,
+      onStart: (clientX, clientY) => {
+        updatePreview(clientX, clientY);
+      },
+      onMove: (clientX, clientY) => {
+        updatePreview(clientX, clientY);
+      },
+      onEnd: () => {
+        const finalPreview = dragPreviewRef.current;
+        clearDrag();
+        markDragEnded();
+        if (finalPreview) {
+          void onMoveEvent(
+            task.id,
+            finalPreview.dateKey,
+            minutesToTime(finalPreview.minutes),
+          );
+        }
+      },
+      onCancel: () => {
+        clearDrag();
+        markDragEnded();
+      },
+    });
   };
 
   const showNowLineBase =
@@ -191,9 +295,6 @@ export function CalendarWeekView({
                 ref={(el) => {
                   columnRefs.current[dateKey] = el;
                 }}
-                onDragOver={(e) => handleDragOver(e, dateKey)}
-                onDragLeave={(e) => handleDragLeave(e, dateKey)}
-                onDrop={(e) => handleDrop(e, dateKey)}
                 className={`relative border-l border-hairline/60 min-w-0 ${
                   isToday ? 'bg-accent-soft/15' : ''
                 }`}
@@ -223,17 +324,20 @@ export function CalendarWeekView({
 
                 <div className="absolute bottom-0 inset-x-0 border-b border-hairline/60 pointer-events-none" />
 
-                {dropPreview?.dateKey === dateKey && (
+                {dragPreview?.dateKey === dateKey && (
                   <div
                     style={{
-                      top: `${dropPreview.minutes - startHour * 60}px`,
-                      height: `${HOUR_HEIGHT}px`,
+                      top: `${dragPreview.minutes - startHour * 60 + 1}px`,
+                      height: `${Math.max(24, dragPreview.durationMinutes) - 2}px`,
                     }}
-                    className="absolute inset-x-1 z-10 rounded-lg border border-dashed border-accent bg-accent-soft/45 px-2 py-1 pointer-events-none"
+                    className="absolute inset-x-1 z-30 rounded-lg border border-dashed border-accent bg-accent-soft/55 px-2 py-1 pointer-events-none overflow-hidden shadow-xs"
                   >
-                    <span className="text-[11px] font-medium text-accent">
-                      {minutesToTime(dropPreview.minutes)}
-                    </span>
+                    <p className="text-[11px] font-medium text-accent truncate leading-tight">
+                      {dragPreview.title}
+                    </p>
+                    <p className="text-[10px] font-medium text-accent/90 tabular-nums">
+                      {minutesToTime(dragPreview.minutes)}
+                    </p>
                   </div>
                 )}
 
@@ -253,24 +357,27 @@ export function CalendarWeekView({
                   const blockHeight = Math.max(24, duration);
                   const top = startMinutes - startHour * 60;
                   const isCompact = blockHeight < 42;
+                  const isDragging =
+                    dragPreview?.taskId === task.id && dragPreview.sourceDateKey === dateKey;
 
                   return (
                     <div
                       key={`${dateKey}-${task.id}`}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData(WEEK_EVENT_DRAG_KEY, task.id);
-                        e.dataTransfer.setData('text/plain', task.id);
-                        e.dataTransfer.effectAllowed = 'move';
+                      onPointerDown={(e) => handleEventPointerDown(e, task, dateKey, duration)}
+                      onClick={() => {
+                        if (shouldSuppressClick()) return;
+                        onEditEvent(task, dateKey);
                       }}
-                      onClick={() => onEditEvent(task, dateKey)}
                       style={{
                         top: `${top + 1}px`,
                         height: `${blockHeight - 2}px`,
                         left: `calc(${(column / totalColumns) * 100}% + 2px)`,
                         width: `calc(${(1 / totalColumns) * 100}% - 4px)`,
+                        WebkitTouchCallout: 'none',
                       }}
-                      className="absolute z-10 rounded-lg border border-hairline border-l-2 border-l-accent/75 bg-surface px-2 py-1 shadow-2xs overflow-hidden cursor-pointer hover:bg-surface-subtle transition-colors"
+                      className={`absolute z-10 rounded-lg border border-hairline border-l-2 border-l-accent/75 bg-surface px-2 py-1 shadow-2xs overflow-hidden select-none cursor-pointer hover:bg-surface-subtle transition-colors ${
+                        isDragging ? 'opacity-40' : ''
+                      }`}
                     >
                       <div className="flex items-center gap-1 min-w-0">
                         <p className="text-[11px] font-medium text-ink leading-tight truncate">

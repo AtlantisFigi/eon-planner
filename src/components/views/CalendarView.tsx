@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar as CalendarIcon,
   CalendarDays,
@@ -29,7 +29,7 @@ type CalendarSubView = 'day' | 'week' | 'month';
 
 type ModalState =
   | { kind: 'none' }
-  | { kind: 'create-event'; date: string; startTime: string }
+  | { kind: 'create-event'; date: string; startTime: string; initialTitle?: string }
   | { kind: 'edit-event'; task: Task; occurrenceDate: string };
 
 function getDefaultEventStartTime(selectedDate: string, todayKey: string): string {
@@ -43,6 +43,8 @@ export function CalendarView() {
     data,
     selectedDate,
     setSelectedDate,
+    pendingViewCommand,
+    consumeViewCommand,
     addTask,
     updateTask,
     skipTaskOccurrence,
@@ -53,6 +55,36 @@ export function CalendarView() {
   const [modal, setModal] = useState<ModalState>({ kind: 'none' });
   const todayKey = getTodayKey();
   const weekStartsOnMonday = data.preferences.weekStartsOnMonday;
+
+  useEffect(() => {
+    if (!pendingViewCommand) return;
+    if (pendingViewCommand.kind === 'focus-calendar-day') {
+      setSubView('day');
+      consumeViewCommand();
+    } else if (pendingViewCommand.kind === 'open-event-modal') {
+      const target = data.tasks.find((task) => task.id === pendingViewCommand.taskId);
+      setSubView('day');
+      if (target) {
+        setModal({
+          kind: 'edit-event',
+          task: target,
+          occurrenceDate: pendingViewCommand.occurrenceDate,
+        });
+      }
+      consumeViewCommand();
+    } else if (pendingViewCommand.kind === 'create-event-modal') {
+      setSubView('day');
+      setModal({
+        kind: 'create-event',
+        date: pendingViewCommand.date,
+        startTime:
+          pendingViewCommand.startTime ??
+          getDefaultEventStartTime(pendingViewCommand.date, todayKey),
+        initialTitle: pendingViewCommand.initialTitle,
+      });
+      consumeViewCommand();
+    }
+  }, [pendingViewCommand, data.tasks, todayKey, consumeViewCommand]);
 
   const dayEvents = useMemo(
     () => getEventsForDate(data.tasks, selectedDate),
@@ -304,6 +336,7 @@ export function CalendarView() {
           kind="event"
           mode={modal.kind === 'create-event' ? 'create' : 'edit'}
           task={modal.kind === 'create-event' ? undefined : modal.task}
+          initialTitle={modal.kind === 'create-event' ? modal.initialTitle : undefined}
           initialDate={modal.kind === 'create-event' ? modal.date : modal.occurrenceDate}
           initialStartTime={modal.kind === 'create-event' ? modal.startTime : '09:00'}
           occurrenceDate={modal.kind === 'edit-event' ? modal.occurrenceDate : undefined}

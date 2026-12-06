@@ -21,6 +21,7 @@ interface TaskEditModalProps {
   kind: 'todo' | 'event';
   mode: 'create' | 'edit';
   task?: Task;
+  initialTitle?: string;
   initialDate: string;
   initialStartTime?: string;
   occurrenceDate?: string;
@@ -39,6 +40,7 @@ export function TaskEditModal({
   kind,
   mode,
   task,
+  initialTitle = '',
   initialDate,
   initialStartTime = '09:00',
   occurrenceDate,
@@ -53,7 +55,7 @@ export function TaskEditModal({
   onDelete,
 }: TaskEditModalProps) {
   const { data, openNote } = usePlanner();
-  const [title, setTitle] = useState(task?.title ?? '');
+  const [title, setTitle] = useState(task?.title ?? initialTitle);
   const [notes, setNotes] = useState(task?.notes ?? '');
   const [date, setDate] = useState<string>(task?.date ?? initialDate);
   const initialStart = kind === 'event' ? (task?.startTime ?? initialStartTime) : '';
@@ -171,7 +173,9 @@ export function TaskEditModal({
       ? mode === 'create'
         ? 'New event'
         : 'Edit event'
-      : 'Edit task';
+      : mode === 'create'
+        ? 'New task'
+        : 'Edit task';
 
   return (
     <div

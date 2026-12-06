@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ChevronDown, ChevronRight, Compass, Moon, Sun, WifiOff } from 'lucide-react';
+import { ChevronDown, ChevronRight, Compass, Moon, Search, Sun, WifiOff } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import type { NavTab } from '../../types/planner';
@@ -11,11 +11,14 @@ interface SidebarProps {
 }
 
 export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
-  const { data, toggleTheme, toggleYearFocus } = usePlanner();
+  const { data, toggleTheme, toggleYearFocus, openCommandPalette } = usePlanner();
   const isOnline = useOnlineStatus();
   const isDark = data.preferences.theme === 'dark';
   const isCollapsed = data.preferences.yearFocusCollapsed;
   const currentYear = new Date().getFullYear();
+  const isApple =
+    typeof navigator !== 'undefined' &&
+    /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
 
   const currentYearPlans = useMemo(
     () =>
@@ -51,6 +54,21 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
       </div>
 
       <nav aria-label="Primary" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <button
+          type="button"
+          onClick={openCommandPalette}
+          aria-label="Open search and quick capture"
+          className="w-full flex items-center justify-between gap-2 px-3 py-2 mb-2 rounded-lg border border-hairline bg-surface/70 hover:bg-surface text-xs text-ink-muted hover:text-ink transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} />
+            <span>Search...</span>
+          </span>
+          <kbd className="rounded border border-hairline bg-surface-subtle px-1.5 py-0.5 font-sans text-[10px] font-medium text-ink-muted">
+            {isApple ? '⌘K' : 'Ctrl K'}
+          </kbd>
+        </button>
+
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;

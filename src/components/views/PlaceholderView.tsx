@@ -1,5 +1,5 @@
 import type { NavTab } from '../../types/planner';
-import { formatHeaderDate, NAV_ITEMS } from '../layout/navigation';
+import { NAV_ITEMS } from '../layout/navigation';
 
 interface PlaceholderCopy {
   subtitle: string;
@@ -9,19 +9,7 @@ interface PlaceholderCopy {
   stepLabel: string;
 }
 
-const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'settings'>, PlaceholderCopy> = {
-  today: {
-    subtitle: formatHeaderDate(),
-    heading: 'A calm space for today',
-    description:
-      'Your daily to-do list, timeblocked schedule, unfinished task rollover, Inbox, and Daily Note will live here.',
-    highlights: [
-      'Prioritize today’s tasks with soft pastel category labels',
-      'Timeblock tasks onto an hourly day timeline',
-      'Capture undated thoughts in Inbox / Someday',
-    ],
-    stepLabel: 'Coming in Step 2',
-  },
+const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'today' | 'settings'>, PlaceholderCopy> = {
   week: {
     subtitle: 'Seven-day overview',
     heading: 'Plan your week gently',
@@ -73,7 +61,7 @@ const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'settings'>, PlaceholderCopy> = {
 };
 
 interface PlaceholderViewProps {
-  tab: Exclude<NavTab, 'settings'>;
+  tab: Exclude<NavTab, 'today' | 'settings'>;
 }
 
 export function PlaceholderView({ tab }: PlaceholderViewProps) {

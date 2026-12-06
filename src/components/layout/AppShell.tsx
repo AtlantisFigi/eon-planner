@@ -19,7 +19,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
         <MobileHeader activeTab={activeTab} onSelectTab={onSelectTab} />
 
         <main className="flex-1">
-          <div className="max-w-4xl mx-auto px-5 sm:px-8 py-6 sm:py-10 pb-24 md:pb-12">
+          <div className="max-w-5xl mx-auto px-5 sm:px-8 py-6 sm:py-10 pb-24 md:pb-12">
             {children}
           </div>
         </main>

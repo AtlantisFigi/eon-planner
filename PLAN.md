@@ -111,13 +111,13 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Verify build (`npm.cmd run build`) & commit (`feat(step-1): ...`).
 
 ### Step 2 — Today View (To-Dos, Timeblocking, Inbox, Rollover & Daily Note)
-- [ ] Date navigation header (`< Today >`, quick jump to Today).
-- [ ] Daily To-Do list: add, check off, edit, delete, assign category label.
-- [ ] Rollover banner/action: detect unfinished tasks from previous dates and move them to Today with 1 click.
-- [ ] Inbox / Someday panel: capture undated tasks and move them to Today (or any date) in 1 click.
-- [ ] Day Timeline & Timeblocking: hourly schedule view, add timed calendar items, and assign/drag a to-do onto a time slot (desktop drag-and-drop + mobile quick time picker).
-- [ ] Auto-saving Daily Note / journal field at the bottom of the day.
-- [ ] Verify build & commit (`feat(step-2): ...`).
+- [x] Date navigation header (`< Today >`, quick jump to Today).
+- [x] Daily To-Do list: add, check off, edit, delete, assign category label.
+- [x] Rollover banner/action: detect unfinished tasks from previous dates and move them to Today with 1 click.
+- [x] Inbox / Someday panel: capture undated tasks and move them to Today (or any date) in 1 click.
+- [x] Day Timeline & Timeblocking: hourly schedule view, add timed calendar items, and assign/drag a to-do onto a time slot (desktop drag-and-drop + mobile quick time picker).
+- [x] Auto-saving Daily Note / journal field at the bottom of the day.
+- [x] Verify build & commit (`feat(step-2): ...`).
 
 ### Step 3 — Recurrence, Week View & Month Calendar
 - [ ] Recurrence rules (`Daily`, `Weekdays`, `Weekly`, `Monthly`) for both to-dos and timed events, with independent per-day completion state.

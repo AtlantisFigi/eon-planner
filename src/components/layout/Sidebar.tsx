@@ -34,7 +34,7 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
   const overflowCount = currentYearPlans.length - visiblePlans.length;
 
   return (
-    <aside className="relative z-10 hidden md:flex md:w-60 md:shrink-0 md:flex-col bg-sidebar border-r border-hairline h-screen sticky top-0 select-none">
+    <aside className="hidden md:flex md:w-60 md:shrink-0 md:flex-col bg-sidebar border-r border-hairline h-screen sticky top-0 select-none">
       <div className="px-5 pt-6 pb-5 border-b border-hairline flex items-center justify-between gap-2">
         <span className="font-serif text-xl font-medium tracking-tight text-ink">
           Eon

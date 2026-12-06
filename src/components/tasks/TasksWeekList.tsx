@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { Check, GripVertical, Heart, Plus, Repeat, Trash2 } from 'lucide-react';
+import { Check, GripVertical, Plus, Repeat, Trash2 } from 'lucide-react';
 import {
   createEdgeAutoScroller,
   findVerticalListDropTarget,
@@ -370,19 +370,13 @@ export function TasksWeekList({
                             ? `Mark "${task.title}" as incomplete`
                             : `Mark "${task.title}" as completed`
                         }
-                        className={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-all cursor-pointer ${
+                        className={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
                           isCompleted
-                            ? 'bg-ink-muted/25 border-ink-muted/20 text-ink-muted cutecore:bg-accent cutecore:border-accent cutecore:text-white cutecore:shadow-xs'
-                            : 'border-hairline-strong text-transparent hover:border-accent cutecore:hover:bg-accent-soft/60'
+                            ? 'bg-ink-muted/25 border-ink-muted/20 text-ink-muted'
+                            : 'border-hairline-strong text-transparent hover:border-accent'
                         }`}
                       >
-                        <Check className="h-2.5 w-2.5 cutecore:hidden" strokeWidth={2.5} />
-                        <Heart
-                          className={`hidden cutecore:block h-2.5 w-2.5 fill-current ${
-                            isCompleted ? 'cutecore-pop' : ''
-                          }`}
-                          strokeWidth={2.25}
-                        />
+                        <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
                       </button>
 
                       <button

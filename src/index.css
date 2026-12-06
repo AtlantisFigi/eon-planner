@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
-@custom-variant cutecore (&:where(.cutecore, .cutecore *));
 
 :root {
   --bg-canvas: #FAF8F4;
@@ -16,8 +15,6 @@
   --accent: #C46D4E;
   --accent-soft: #F6E6DF;
   --accent-hover: #B15C3F;
-  --font-family-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-family-serif: "Newsreader", ui-serif, Georgia, Cambria, "Times New Roman", serif;
 }
 
 .dark {
@@ -35,23 +32,6 @@
   --accent-hover: #E59679;
 }
 
-.cutecore {
-  --bg-canvas: #FFF6FA;
-  --bg-sidebar: #FFEBF4;
-  --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #FFF0F6;
-  --border-hairline: #F7D4E5;
-  --border-strong: #EBB5CF;
-  --text-primary: #4A2338;
-  --text-secondary: #81526B;
-  --text-muted: #B1829B;
-  --accent: #EC5B99;
-  --accent-soft: #FFE0EE;
-  --accent-hover: #D94584;
-  --font-family-sans: "Quicksand", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-family-serif: "Fredoka", "Quicksand", ui-rounded, system-ui, sans-serif;
-}
-
 @theme inline {
   --color-canvas: var(--bg-canvas);
   --color-sidebar: var(--bg-sidebar);
@@ -66,8 +46,8 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-hover: var(--accent-hover);
 
-  --font-sans: var(--font-family-sans);
-  --font-serif: var(--font-family-serif);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", ui-serif, Georgia, Cambria, "Times New Roman", serif;
 }
 
 @layer base {
@@ -79,157 +59,9 @@
     color-scheme: dark;
   }
 
-  html.cutecore {
-    color-scheme: light;
-  }
-
   body {
     @apply bg-canvas text-ink font-sans antialiased selection:bg-accent-soft selection:text-ink;
     transition: background-color 150ms ease, color 150ms ease;
-  }
-
-  html.cutecore body {
-    background-image:
-      radial-gradient(circle at 10% 8%, rgba(255, 206, 232, 0.48), transparent 36%),
-      radial-gradient(circle at 90% 14%, rgba(254, 240, 199, 0.42), transparent 32%),
-      radial-gradient(circle at 86% 88%, rgba(226, 204, 255, 0.42), transparent 40%),
-      radial-gradient(rgba(236, 91, 153, 0.12) 1.25px, transparent 1.25px);
-    background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px;
-    background-attachment: fixed;
-  }
-
-  html.cutecore aside {
-    background-image: linear-gradient(180deg, #FFE8F3 0%, #FFF3F9 52%, #F5ECFF 100%);
-    box-shadow: 4px 0 24px -16px rgba(236, 91, 153, 0.28);
-  }
-
-  html.cutecore header.border-b.border-hairline {
-    border-bottom-style: dashed;
-    border-bottom-width: 1.5px;
-  }
-
-  html.cutecore section.bg-surface,
-  html.cutecore article.bg-surface,
-  html.cutecore [role="dialog"].bg-surface {
-    box-shadow:
-      0 10px 28px -14px rgba(236, 91, 153, 0.26),
-      0 2px 6px -2px rgba(236, 91, 153, 0.08),
-      0 1px 0 rgba(255, 255, 255, 0.95) inset;
-  }
-
-  html.cutecore button.bg-accent:not(:disabled) {
-    background-image: linear-gradient(180deg, #F578B0 0%, #EC5B99 100%);
-    box-shadow:
-      0 6px 16px -6px rgba(236, 91, 153, 0.58),
-      0 1px 0 rgba(255, 255, 255, 0.38) inset;
-    transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
-  }
-
-  html.cutecore button.bg-accent:not(:disabled):hover {
-    background-image: linear-gradient(180deg, #F062A2 0%, #DF4889 100%);
-    transform: translateY(-1px);
-    box-shadow:
-      0 8px 20px -6px rgba(236, 91, 153, 0.65),
-      0 1px 0 rgba(255, 255, 255, 0.42) inset;
-  }
-
-  html.cutecore button.bg-accent:not(:disabled):active {
-    transform: translateY(0);
-  }
-
-  html.cutecore aside [aria-current="page"] {
-    background-image: linear-gradient(90deg, #FFE0EE 0%, #F4E6FF 100%);
-    box-shadow: 0 2px 10px -4px rgba(236, 91, 153, 0.25);
-  }
-
-  html.cutecore *:focus-visible {
-    outline: 2px solid rgba(236, 91, 153, 0.45);
-    outline-offset: 2px;
-  }
-
-  html.cutecore ::-webkit-scrollbar {
-    width: 9px;
-    height: 9px;
-  }
-
-  html.cutecore ::-webkit-scrollbar-track {
-    background: #FFF3F8;
-  }
-
-  html.cutecore ::-webkit-scrollbar-thumb {
-    background: #F4BED6;
-    border-radius: 9999px;
-    border: 2px solid #FFF3F8;
-  }
-
-  html.cutecore ::-webkit-scrollbar-thumb:hover {
-    background: #EC93BC;
-  }
-}
-
-@keyframes cutecore-float {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-7px);
-  }
-}
-
-@keyframes cutecore-twinkle {
-  0%, 100% {
-    opacity: 0.95;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.88);
-  }
-}
-
-@keyframes cutecore-pop {
-  0% {
-    transform: scale(0.75);
-  }
-  60% {
-    transform: scale(1.18);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-.cutecore-float-slow {
-  animation: cutecore-float 8s ease-in-out infinite;
-}
-
-.cutecore-float-reverse {
-  animation: cutecore-float 9.5s ease-in-out infinite reverse;
-}
-
-.cutecore-twinkle {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: cutecore-twinkle 4.2s ease-in-out infinite;
-}
-
-.cutecore-twinkle-delayed {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: cutecore-twinkle 4.8s ease-in-out 1.6s infinite;
-}
-
-.cutecore-pop {
-  animation: cutecore-pop 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cutecore-float-slow,
-  .cutecore-float-reverse,
-  .cutecore-twinkle,
-  .cutecore-twinkle-delayed,
-  .cutecore-pop {
-    animation: none;
   }
 }
 

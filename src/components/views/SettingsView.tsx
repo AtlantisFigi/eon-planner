@@ -297,20 +297,6 @@ export function SettingsView() {
             >
               Dark
             </button>
-
-            <button
-              type="button"
-              role="radio"
-              aria-checked={theme === 'cutecore'}
-              onClick={() => void updatePreferences({ theme: 'cutecore' })}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-                theme === 'cutecore'
-                  ? 'bg-surface text-ink shadow-xs border border-hairline'
-                  : 'text-ink-secondary hover:text-ink'
-              }`}
-            >
-              Cutecore
-            </button>
           </div>
         </section>
 

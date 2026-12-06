@@ -60,7 +60,7 @@ export interface KeepNote {
   updatedAt: string;
 }
 
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'cutecore';
 
 export interface Preferences {
   theme: ThemeMode;

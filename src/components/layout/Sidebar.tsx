@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ChevronDown, ChevronRight, Compass, Moon, Search, Sun, WifiOff } from 'lucide-react';
+import { ChevronDown, ChevronRight, Compass, Search, WifiOff } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import type { NavTab } from '../../types/planner';
@@ -11,9 +11,8 @@ interface SidebarProps {
 }
 
 export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
-  const { data, toggleTheme, toggleYearFocus, openCommandPalette } = usePlanner();
+  const { data, toggleYearFocus, openCommandPalette } = usePlanner();
   const isOnline = useOnlineStatus();
-  const isDark = data.preferences.theme === 'dark';
   const isCollapsed = data.preferences.yearFocusCollapsed;
   const currentYear = new Date().getFullYear();
   const isApple =
@@ -35,7 +34,7 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
   const overflowCount = currentYearPlans.length - visiblePlans.length;
 
   return (
-    <aside className="hidden md:flex md:w-60 md:shrink-0 md:flex-col bg-sidebar border-r border-hairline h-screen sticky top-0 select-none">
+    <aside className="relative z-10 hidden md:flex md:w-60 md:shrink-0 md:flex-col bg-sidebar border-r border-hairline h-screen sticky top-0 select-none">
       <div className="px-5 pt-6 pb-5 border-b border-hairline flex items-center justify-between gap-2">
         <span className="font-serif text-xl font-medium tracking-tight text-ink">
           Eon
@@ -149,22 +148,6 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
           )}
         </div>
       </nav>
-
-      <div className="p-3 border-t border-hairline">
-        <button
-          type="button"
-          onClick={() => void toggleTheme()}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-ink-secondary hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
-          aria-label={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
-        >
-          {isDark ? (
-            <Moon className="h-4 w-4 text-accent" strokeWidth={1.85} />
-          ) : (
-            <Sun className="h-4 w-4 text-accent" strokeWidth={1.85} />
-          )}
-          <span>{isDark ? 'Dark mode' : 'Light mode'}</span>
-        </button>
-      </div>
     </aside>
   );
 }

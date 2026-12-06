@@ -341,7 +341,9 @@ export function PlannerProvider({
   }, [storage]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', data.preferences.theme === 'dark');
+    const theme = data.preferences.theme;
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.classList.toggle('cutecore', theme === 'cutecore');
   }, [data.preferences.theme]);
 
   const commitTasks = useCallback(
@@ -380,7 +382,9 @@ export function PlannerProvider({
   );
 
   const toggleTheme = useCallback(async () => {
-    const nextTheme = dataRef.current.preferences.theme === 'dark' ? 'light' : 'dark';
+    const current = dataRef.current.preferences.theme;
+    const nextTheme =
+      current === 'light' ? 'dark' : current === 'dark' ? 'cutecore' : 'light';
     await updatePreferences({ theme: nextTheme });
   }, [updatePreferences]);
 

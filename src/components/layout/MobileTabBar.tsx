@@ -26,7 +26,13 @@ export function MobileTabBar({ activeTab, onSelectTab }: MobileTabBarProps) {
                 isActive ? 'text-accent font-medium' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              <Icon className="h-4 w-4" strokeWidth={isActive ? 2.1 : 1.75} />
+              <span
+                className={`inline-flex items-center justify-center rounded-full px-3 py-0.5 transition-colors ${
+                  isActive ? 'cutecore:bg-accent-soft' : ''
+                }`}
+              >
+                <Icon className="h-4 w-4" strokeWidth={isActive ? 2.1 : 1.75} />
+              </span>
               <span>{item.label}</span>
             </button>
           );

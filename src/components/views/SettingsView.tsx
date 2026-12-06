@@ -5,8 +5,6 @@ import {
   Cloud,
   Download,
   LogOut,
-  Moon,
-  Sun,
   Upload,
   X,
 } from 'lucide-react';
@@ -265,31 +263,25 @@ export function SettingsView() {
 
       <div className="space-y-6">
         <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 space-y-4">
-          <div>
-            <h2 className="text-base font-medium text-ink">Appearance</h2>
-            <p className="mt-0.5 text-sm text-ink-secondary">
-              Choose between warm paper Light mode and soft charcoal Dark mode.
-            </p>
-          </div>
+          <h2 className="text-base font-medium text-ink">Appearance</h2>
 
           <div
             role="radiogroup"
             aria-label="Theme mode"
-            className="inline-flex rounded-xl border border-hairline bg-surface-subtle p-1"
+            className="inline-flex flex-wrap rounded-xl border border-hairline bg-surface-subtle p-1 gap-1"
           >
             <button
               type="button"
               role="radio"
               aria-checked={theme === 'light'}
               onClick={() => void updatePreferences({ theme: 'light' })}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
                 theme === 'light'
                   ? 'bg-surface text-ink shadow-xs border border-hairline'
                   : 'text-ink-secondary hover:text-ink'
               }`}
             >
-              <Sun className="h-4 w-4 text-accent" strokeWidth={1.85} />
-              <span>Light</span>
+              Light
             </button>
 
             <button
@@ -297,14 +289,27 @@ export function SettingsView() {
               role="radio"
               aria-checked={theme === 'dark'}
               onClick={() => void updatePreferences({ theme: 'dark' })}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
                 theme === 'dark'
                   ? 'bg-surface text-ink shadow-xs border border-hairline'
                   : 'text-ink-secondary hover:text-ink'
               }`}
             >
-              <Moon className="h-4 w-4 text-accent" strokeWidth={1.85} />
-              <span>Dark</span>
+              Dark
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={theme === 'cutecore'}
+              onClick={() => void updatePreferences({ theme: 'cutecore' })}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                theme === 'cutecore'
+                  ? 'bg-surface text-ink shadow-xs border border-hairline'
+                  : 'text-ink-secondary hover:text-ink'
+              }`}
+            >
+              Cutecore
             </button>
           </div>
         </section>

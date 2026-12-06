@@ -4,6 +4,7 @@ import { CalendarView } from './components/views/CalendarView';
 import { PlaceholderView } from './components/views/PlaceholderView';
 import { SettingsView } from './components/views/SettingsView';
 import { TasksView } from './components/views/TasksView';
+import { YearView } from './components/views/YearView';
 import { PlannerProvider } from './context/PlannerContext';
 import type { NavTab } from './types/planner';
 
@@ -16,6 +17,8 @@ function PlannerApp() {
         <TasksView />
       ) : activeTab === 'calendar' ? (
         <CalendarView />
+      ) : activeTab === 'year' ? (
+        <YearView />
       ) : activeTab === 'settings' ? (
         <SettingsView />
       ) : (

@@ -124,9 +124,9 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Verify build & commit (`feat(step-3): ...`).
 
 ### Step 4 — Year Plans (Focus Board)
-- [ ] Year View with year switcher (e.g., 2026, 2027) and clean cards for yearly intentions/plans (**no checkboxes** — title, notes/description, reorderable).
-- [ ] Wire up the subtle, collapsible **Year Focus** section in the desktop sidebar so current-year intentions stay gently visible.
-- [ ] Verify build & commit (`feat(step-4): ...`).
+- [x] Year View with year switcher (e.g., 2026, 2027) and inline-editable editorial blocks for yearly intentions/plans (**no checkboxes** — title, notes/description, reorderable).
+- [x] Wire up the subtle, collapsible **Year Focus** section in the desktop sidebar so current-year intentions stay gently visible.
+- [x] Verify build & commit (`feat(step-4): ...`).
 
 ### Step 5 — Notes Tab (Google Keep-style)
 - [ ] Responsive masonry card grid for standalone notes.

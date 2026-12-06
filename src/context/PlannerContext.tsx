@@ -8,7 +8,14 @@ import {
   type ReactNode,
 } from 'react';
 import { createDefaultPlannerData, localStorageProvider, type StorageProvider } from '../storage';
-import type { DailyNote, PlannerData, Preferences, RecurrenceRule, Task } from '../types/planner';
+import type {
+  DailyNote,
+  PlannerData,
+  Preferences,
+  RecurrenceRule,
+  Task,
+  YearPlan,
+} from '../types/planner';
 import { createId, getTodayKey } from '../utils/date';
 
 export interface CreateTaskInput {
@@ -53,6 +60,13 @@ interface PlannerContextValue {
   reorderTasks: (date: string, orderedTaskIds: string[]) => Promise<void>;
   rolloverTasksToDate: (taskIds: string[], targetDate: string) => Promise<void>;
   saveDailyNote: (date: string, content: string) => Promise<void>;
+  addYearPlan: (year: number, initial?: { title?: string; description?: string }) => Promise<YearPlan>;
+  updateYearPlan: (
+    id: string,
+    patch: Partial<Pick<YearPlan, 'title' | 'description' | 'order'>>,
+  ) => Promise<void>;
+  deleteYearPlan: (id: string) => Promise<void>;
+  reorderYearPlans: (year: number, orderedIds: string[]) => Promise<void>;
 }
 
 const PlannerContext = createContext<PlannerContextValue | null>(null);
@@ -383,6 +397,88 @@ export function PlannerProvider({
     [storage],
   );
 
+  const commitYearPlans = useCallback(
+    async (nextYearPlans: YearPlan[]) => {
+      const nextData: PlannerData = {
+        ...dataRef.current,
+        yearPlans: nextYearPlans,
+      };
+      dataRef.current = nextData;
+      setData(nextData);
+      await storage.saveYearPlans(nextYearPlans);
+    },
+    [storage],
+  );
+
+  const addYearPlan = useCallback(
+    async (year: number, initial?: { title?: string; description?: string }): Promise<YearPlan> => {
+      const existingForYear = dataRef.current.yearPlans.filter((plan) => plan.year === year);
+      const maxOrder = existingForYear.reduce((max, plan) => Math.max(max, plan.order), -1);
+      const now = new Date().toISOString();
+      const newPlan: YearPlan = {
+        id: createId('year'),
+        year,
+        title: initial?.title ?? '',
+        description: initial?.description ?? '',
+        order: maxOrder + 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await commitYearPlans([...dataRef.current.yearPlans, newPlan]);
+      return newPlan;
+    },
+    [commitYearPlans],
+  );
+
+  const updateYearPlan = useCallback(
+    async (
+      id: string,
+      patch: Partial<Pick<YearPlan, 'title' | 'description' | 'order'>>,
+    ) => {
+      const now = new Date().toISOString();
+      const nextPlans = dataRef.current.yearPlans.map((plan) =>
+        plan.id === id
+          ? {
+              ...plan,
+              ...patch,
+              updatedAt: now,
+            }
+          : plan,
+      );
+      await commitYearPlans(nextPlans);
+    },
+    [commitYearPlans],
+  );
+
+  const deleteYearPlan = useCallback(
+    async (id: string) => {
+      const nextPlans = dataRef.current.yearPlans.filter((plan) => plan.id !== id);
+      await commitYearPlans(nextPlans);
+    },
+    [commitYearPlans],
+  );
+
+  const reorderYearPlans = useCallback(
+    async (year: number, orderedIds: string[]) => {
+      const orderMap = new Map(orderedIds.map((id, index) => [id, index]));
+      const now = new Date().toISOString();
+      const nextPlans = dataRef.current.yearPlans.map((plan) => {
+        if (plan.year !== year) return plan;
+        const nextOrder = orderMap.get(plan.id);
+        if (nextOrder === undefined || plan.order === nextOrder) {
+          return plan;
+        }
+        return {
+          ...plan,
+          order: nextOrder,
+          updatedAt: now,
+        };
+      });
+      await commitYearPlans(nextPlans);
+    },
+    [commitYearPlans],
+  );
+
   return (
     <PlannerContext.Provider
       value={{
@@ -403,6 +499,10 @@ export function PlannerProvider({
         reorderTasks,
         rolloverTasksToDate,
         saveDailyNote,
+        addYearPlan,
+        updateYearPlan,
+        deleteYearPlan,
+        reorderYearPlans,
       }}
     >
       {children}

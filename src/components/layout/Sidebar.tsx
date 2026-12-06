@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { ChevronDown, ChevronRight, Compass, Moon, Sun } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import type { NavTab } from '../../types/planner';
@@ -13,6 +14,20 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
   const isDark = data.preferences.theme === 'dark';
   const isCollapsed = data.preferences.yearFocusCollapsed;
   const currentYear = new Date().getFullYear();
+
+  const currentYearPlans = useMemo(
+    () =>
+      data.yearPlans
+        .filter((plan) => plan.year === currentYear)
+        .sort((a, b) => {
+          if (a.order !== b.order) return a.order - b.order;
+          return a.createdAt.localeCompare(b.createdAt);
+        }),
+    [data.yearPlans, currentYear],
+  );
+
+  const visiblePlans = currentYearPlans.slice(0, 5);
+  const overflowCount = currentYearPlans.length - visiblePlans.length;
 
   return (
     <aside className="hidden md:flex md:w-60 md:shrink-0 md:flex-col bg-sidebar border-r border-hairline h-screen sticky top-0 select-none">
@@ -68,8 +83,35 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
           </button>
 
           {!isCollapsed && (
-            <div className="mt-1.5 px-3 py-1 space-y-1">
-              <p className="text-xs text-ink-muted">No intentions yet.</p>
+            <div className="mt-1.5 px-3 py-1 space-y-1.5">
+              {currentYearPlans.length === 0 ? (
+                <p className="text-xs text-ink-muted">No intentions yet.</p>
+              ) : (
+                <div className="space-y-1">
+                  {visiblePlans.map((plan) => (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => onSelectTab('year')}
+                      className="w-full flex items-center gap-2 py-0.5 text-left text-xs text-ink-secondary hover:text-ink transition-colors cursor-pointer group"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full bg-accent/70 shrink-0"
+                      />
+                      <span className="truncate">
+                        {plan.title.trim() || 'Untitled intention'}
+                      </span>
+                    </button>
+                  ))}
+                  {overflowCount > 0 && (
+                    <p className="text-[11px] text-ink-muted pl-3.5">
+                      +{overflowCount} more
+                    </p>
+                  )}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => onSelectTab('year')}

@@ -9,19 +9,10 @@ interface PlaceholderCopy {
   stepLabel: string;
 }
 
-const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'tasks' | 'calendar' | 'settings'>, PlaceholderCopy> = {
-  year: {
-    subtitle: `Intentions & focus · ${new Date().getFullYear()}`,
-    heading: 'Annual themes without checkboxes',
-    description:
-      'Yearly plans are guiding intentions and focus points to keep in mind — intentionally designed without checklists.',
-    highlights: [
-      'Switch between years (e.g., 2026, 2027)',
-      'Calm intention cards with title and notes',
-      'Synced gently to the collapsible Year Focus sidebar section',
-    ],
-    stepLabel: 'Coming in Step 4',
-  },
+const PLACEHOLDER_COPY: Record<
+  Exclude<NavTab, 'tasks' | 'calendar' | 'year' | 'settings'>,
+  PlaceholderCopy
+> = {
   notes: {
     subtitle: 'Standalone notes & checklists',
     heading: 'Collect ideas in a quiet space',
@@ -37,7 +28,7 @@ const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'tasks' | 'calendar' | 'settings'
 };
 
 interface PlaceholderViewProps {
-  tab: Exclude<NavTab, 'tasks' | 'calendar' | 'settings'>;
+  tab: Exclude<NavTab, 'tasks' | 'calendar' | 'year' | 'settings'>;
 }
 
 export function PlaceholderView({ tab }: PlaceholderViewProps) {

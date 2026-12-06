@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, ListTodo } from 'lucide-react';
+import { CalendarClock, ListTodo, Plus } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import type { Task } from '../../types/planner';
 import { getTodayKey } from '../../utils/date';
@@ -15,6 +15,12 @@ type ModalState =
   | { kind: 'edit-todo'; task: Task }
   | { kind: 'edit-event'; task: Task }
   | { kind: 'create-event'; startTime: string };
+
+function getDefaultEventStartTime(selectedDate: string, todayKey: string): string {
+  if (selectedDate !== todayKey) return '09:00';
+  const nextHour = Math.max(8, Math.min(19, new Date().getHours() + 1));
+  return `${String(nextHour).padStart(2, '0')}:00`;
+}
 
 export function TodayView() {
   const {
@@ -96,55 +102,84 @@ export function TodayView() {
         onSelectDate={setSelectedDate}
       />
 
-      <div
-        role="tablist"
-        aria-label="Today view"
-        className="grid grid-cols-2 sm:inline-grid sm:min-w-[260px] rounded-xl border border-hairline bg-surface-subtle p-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeView === 'tasks'}
-          onClick={() => setActiveView('tasks')}
-          className={`inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-            activeView === 'tasks'
-              ? 'bg-surface text-ink shadow-xs border border-hairline'
-              : 'border border-transparent text-ink-secondary hover:text-ink'
-          }`}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Today view"
+          className="grid grid-cols-2 sm:inline-grid sm:min-w-[260px] rounded-xl border border-hairline bg-surface-subtle p-1"
         >
-          <ListTodo
-            className={`h-3.5 w-3.5 ${activeView === 'tasks' ? 'text-accent' : ''}`}
-            strokeWidth={1.85}
-          />
-          <span>Tasks</span>
-          {openTodoCount > 0 && (
-            <span className="text-[11px] tabular-nums text-ink-muted">{openTodoCount}</span>
-          )}
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === 'tasks'}
+            onClick={() => setActiveView('tasks')}
+            className={`inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              activeView === 'tasks'
+                ? 'bg-surface text-ink shadow-xs border border-hairline'
+                : 'border border-transparent text-ink-secondary hover:text-ink'
+            }`}
+          >
+            <ListTodo
+              className={`h-3.5 w-3.5 ${activeView === 'tasks' ? 'text-accent' : ''}`}
+              strokeWidth={1.85}
+            />
+            <span>Tasks</span>
+            {openTodoCount > 0 && (
+              <span className="text-[11px] tabular-nums text-ink-muted">{openTodoCount}</span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeView === 'schedule'}
-          onClick={() => setActiveView('schedule')}
-          className={`inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-            activeView === 'schedule'
-              ? 'bg-surface text-ink shadow-xs border border-hairline'
-              : 'border border-transparent text-ink-secondary hover:text-ink'
-          }`}
-        >
-          <CalendarClock
-            className={`h-3.5 w-3.5 ${activeView === 'schedule' ? 'text-accent' : ''}`}
-            strokeWidth={1.85}
-          />
-          <span>Schedule</span>
-          {dayEvents.length > 0 && (
-            <span className="text-[11px] tabular-nums text-ink-muted">{dayEvents.length}</span>
-          )}
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === 'schedule'}
+            onClick={() => setActiveView('schedule')}
+            className={`inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              activeView === 'schedule'
+                ? 'bg-surface text-ink shadow-xs border border-hairline'
+                : 'border border-transparent text-ink-secondary hover:text-ink'
+            }`}
+          >
+            <CalendarClock
+              className={`h-3.5 w-3.5 ${activeView === 'schedule' ? 'text-accent' : ''}`}
+              strokeWidth={1.85}
+            />
+            <span>Schedule</span>
+            {dayEvents.length > 0 && (
+              <span className="text-[11px] tabular-nums text-ink-muted">{dayEvents.length}</span>
+            )}
+          </button>
+        </div>
+
+        {activeView === 'schedule' && (
+          <div className="flex items-center justify-between sm:justify-end gap-3">
+            <span className="text-xs text-ink-muted">
+              {dayEvents.length > 0
+                ? `${dayEvents.length} ${dayEvents.length === 1 ? 'event' : 'events'}`
+                : 'Click any slot to schedule'}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setModal({
+                  kind: 'create-event',
+                  startTime: getDefaultEventStartTime(selectedDate, todayKey),
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              <span>Add event</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className={activeView === 'tasks' ? 'max-w-2xl' : 'hidden'}>
+      <div
+        role="tabpanel"
+        aria-label="Tasks"
+        className={activeView === 'tasks' ? 'w-full' : 'hidden'}
+      >
         {selectedDate === todayKey && overdueTodos.length > 0 && (
           <RolloverBanner
             overdueTasks={overdueTodos}
@@ -176,12 +211,15 @@ export function TodayView() {
         />
       </div>
 
-      <div className={activeView === 'schedule' ? 'max-w-2xl' : 'hidden'}>
+      <div
+        role="tabpanel"
+        aria-label="Schedule"
+        className={activeView === 'schedule' ? 'w-full' : 'hidden'}
+      >
         <DayTimeline
           selectedDate={selectedDate}
           todayKey={todayKey}
           events={dayEvents}
-          scrollTrigger={activeView}
           onCreateAtTime={(startTime) => setModal({ kind: 'create-event', startTime })}
           onEditEvent={(task) => setModal({ kind: 'edit-event', task })}
           onMoveEvent={handleMoveEvent}

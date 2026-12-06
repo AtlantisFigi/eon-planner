@@ -114,7 +114,7 @@ export function DailyNoteCard({
         placeholder="Daily note..."
         aria-label="Daily Note"
         rows={3}
-        className="w-full min-h-[88px] resize-none overflow-hidden bg-transparent text-sm leading-relaxed text-ink placeholder:text-ink-muted/75 focus:outline-none"
+        className="w-full min-h-[88px] resize-none overflow-hidden rounded-lg p-2 -mx-2 bg-transparent hover:bg-surface-subtle/45 focus:bg-surface-subtle/60 text-sm leading-relaxed text-ink placeholder:text-ink-muted/75 focus:outline-none transition-colors"
       />
     </section>
   );

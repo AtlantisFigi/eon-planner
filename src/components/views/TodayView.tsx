@@ -21,7 +21,6 @@ export function TodayView() {
     data,
     selectedDate,
     setSelectedDate,
-    toggleTimeline,
     addTask,
     updateTask,
     toggleTaskCompleted,
@@ -32,9 +31,8 @@ export function TodayView() {
   } = usePlanner();
 
   const [modal, setModal] = useState<ModalState>({ kind: 'none' });
-  const [mobileView, setMobileView] = useState<'tasks' | 'schedule'>('tasks');
+  const [activeView, setActiveView] = useState<'tasks' | 'schedule'>('tasks');
   const todayKey = getTodayKey();
-  const showTimeline = data.preferences.showTimeline;
 
   const dayTodos = useMemo(
     () => data.tasks.filter((task) => task.date === selectedDate && !task.startTime),
@@ -95,29 +93,27 @@ export function TodayView() {
         selectedDate={selectedDate}
         todayKey={todayKey}
         weekStartsOnMonday={data.preferences.weekStartsOnMonday}
-        showTimeline={showTimeline}
         onSelectDate={setSelectedDate}
-        onToggleTimeline={toggleTimeline}
       />
 
       <div
         role="tablist"
         aria-label="Today view"
-        className="grid grid-cols-2 sm:inline-grid sm:min-w-[260px] lg:hidden rounded-xl border border-hairline bg-surface-subtle p-1"
+        className="grid grid-cols-2 sm:inline-grid sm:min-w-[260px] rounded-xl border border-hairline bg-surface-subtle p-1"
       >
         <button
           type="button"
           role="tab"
-          aria-selected={mobileView === 'tasks'}
-          onClick={() => setMobileView('tasks')}
+          aria-selected={activeView === 'tasks'}
+          onClick={() => setActiveView('tasks')}
           className={`inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-            mobileView === 'tasks'
+            activeView === 'tasks'
               ? 'bg-surface text-ink shadow-xs border border-hairline'
               : 'border border-transparent text-ink-secondary hover:text-ink'
           }`}
         >
           <ListTodo
-            className={`h-3.5 w-3.5 ${mobileView === 'tasks' ? 'text-accent' : ''}`}
+            className={`h-3.5 w-3.5 ${activeView === 'tasks' ? 'text-accent' : ''}`}
             strokeWidth={1.85}
           />
           <span>Tasks</span>
@@ -129,16 +125,16 @@ export function TodayView() {
         <button
           type="button"
           role="tab"
-          aria-selected={mobileView === 'schedule'}
-          onClick={() => setMobileView('schedule')}
+          aria-selected={activeView === 'schedule'}
+          onClick={() => setActiveView('schedule')}
           className={`inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-            mobileView === 'schedule'
+            activeView === 'schedule'
               ? 'bg-surface text-ink shadow-xs border border-hairline'
               : 'border border-transparent text-ink-secondary hover:text-ink'
           }`}
         >
           <CalendarClock
-            className={`h-3.5 w-3.5 ${mobileView === 'schedule' ? 'text-accent' : ''}`}
+            className={`h-3.5 w-3.5 ${activeView === 'schedule' ? 'text-accent' : ''}`}
             strokeWidth={1.85}
           />
           <span>Schedule</span>
@@ -148,58 +144,48 @@ export function TodayView() {
         </button>
       </div>
 
-      <div className={showTimeline ? 'lg:grid lg:grid-cols-12 lg:gap-10 lg:items-start' : ''}>
-        <div
-          className={`${mobileView === 'tasks' ? 'block' : 'hidden lg:block'} ${
-            showTimeline ? 'lg:col-span-7' : 'lg:max-w-2xl'
-          }`}
-        >
-          {selectedDate === todayKey && overdueTodos.length > 0 && (
-            <RolloverBanner
-              overdueTasks={overdueTodos}
-              todayKey={todayKey}
-              onMoveAllToToday={(ids) => rolloverTasksToDate(ids, todayKey)}
-              onMoveSingleToToday={(id) => rolloverTasksToDate([id], todayKey)}
-              onToggleCompleted={toggleTaskCompleted}
-            />
-          )}
-
-          <DailyTodoList
-            selectedDate={selectedDate}
+      <div className={activeView === 'tasks' ? 'max-w-2xl' : 'hidden'}>
+        {selectedDate === todayKey && overdueTodos.length > 0 && (
+          <RolloverBanner
+            overdueTasks={overdueTodos}
             todayKey={todayKey}
-            tasks={dayTodos}
-            onAddTask={async (title) => {
-              await addTask({ title, date: selectedDate });
-            }}
+            onMoveAllToToday={(ids) => rolloverTasksToDate(ids, todayKey)}
+            onMoveSingleToToday={(id) => rolloverTasksToDate([id], todayKey)}
             onToggleCompleted={toggleTaskCompleted}
-            onDeleteTask={deleteTask}
-            onReorderTasks={(orderedIds) => reorderTasks(selectedDate, orderedIds)}
-            onEditTask={(task) => setModal({ kind: 'edit-todo', task })}
           />
+        )}
 
-          <DailyNoteCard
-            date={selectedDate}
-            savedNote={data.dailyNotes[selectedDate]}
-            resizeTrigger={mobileView}
-            onSaveNote={saveDailyNote}
-          />
-        </div>
+        <DailyTodoList
+          selectedDate={selectedDate}
+          todayKey={todayKey}
+          tasks={dayTodos}
+          onAddTask={async (title) => {
+            await addTask({ title, date: selectedDate });
+          }}
+          onToggleCompleted={toggleTaskCompleted}
+          onDeleteTask={deleteTask}
+          onReorderTasks={(orderedIds) => reorderTasks(selectedDate, orderedIds)}
+          onEditTask={(task) => setModal({ kind: 'edit-todo', task })}
+        />
 
-        <div
-          className={`${mobileView === 'schedule' ? 'block' : 'hidden'} ${
-            showTimeline ? 'lg:block lg:col-span-5' : 'lg:hidden'
-          }`}
-        >
-          <DayTimeline
-            selectedDate={selectedDate}
-            todayKey={todayKey}
-            events={dayEvents}
-            scrollTrigger={mobileView}
-            onCreateAtTime={(startTime) => setModal({ kind: 'create-event', startTime })}
-            onEditEvent={(task) => setModal({ kind: 'edit-event', task })}
-            onMoveEvent={handleMoveEvent}
-          />
-        </div>
+        <DailyNoteCard
+          date={selectedDate}
+          savedNote={data.dailyNotes[selectedDate]}
+          resizeTrigger={activeView}
+          onSaveNote={saveDailyNote}
+        />
+      </div>
+
+      <div className={activeView === 'schedule' ? 'max-w-2xl' : 'hidden'}>
+        <DayTimeline
+          selectedDate={selectedDate}
+          todayKey={todayKey}
+          events={dayEvents}
+          scrollTrigger={activeView}
+          onCreateAtTime={(startTime) => setModal({ kind: 'create-event', startTime })}
+          onEditEvent={(task) => setModal({ kind: 'edit-event', task })}
+          onMoveEvent={handleMoveEvent}
+        />
       </div>
 
       {modal.kind !== 'none' && (

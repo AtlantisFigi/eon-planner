@@ -107,11 +107,11 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Define TypeScript types (`src/types/planner.ts`) and `LocalStorageProvider` (`src/storage/`).
 - [x] Verify build (`npm.cmd run build`) & commit (`feat(step-1): ...`).
 
-### Step 2 — Today View (Priority To-Dos, Collapsible Schedule, Rollover & Daily Note)
-- [x] Calm single-line date header (`Today` + clickable date picker, `< >`, conditional `Back to today`, and `Schedule` visibility toggle).
+### Step 2 — Today View (Priority To-Dos, Schedule Toggle, Rollover & Daily Note)
+- [x] Calm single-line date header (`Today` + clickable date picker, `< >`, and conditional `Back to today`).
 - [x] Paper-first Priority To-Do list: inline quick add, check off, click to edit/delete/notes, and drag-and-drop vertical priority reordering (plus up/down controls in modal).
 - [x] Compact rollover bar: detect unfinished to-dos from previous dates and move them to Today in 1 click (or review individually).
-- [x] Calm, collapsible Day Schedule timeline (`08:00`–`20:00` default, single hairline per hour; `Tasks / Schedule` toggle on mobile, collapsible side panel on desktop): click a slot to add a timed event, drag vertically to reschedule.
+- [x] Calm Day Schedule timeline (`08:00`–`20:00` default, single hairline per hour) via a `Tasks / Schedule` segmented toggle on both mobile and desktop: click a slot to add a timed event, drag vertically to reschedule.
 - [x] Borderless, auto-saving Daily Note field directly on the paper canvas beneath the day's tasks.
 - [x] Verify build & commit (`refactor(step-2): ...`).
 

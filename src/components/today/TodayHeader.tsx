@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, PanelRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { addDays, formatDayHeading, formatHeaderSubDate } from '../../utils/date';
 import { MiniCalendarPopover } from './MiniCalendarPopover';
 
@@ -7,18 +7,14 @@ interface TodayHeaderProps {
   selectedDate: string;
   todayKey: string;
   weekStartsOnMonday: boolean;
-  showTimeline: boolean;
   onSelectDate: (date: string) => void;
-  onToggleTimeline: () => Promise<void>;
 }
 
 export function TodayHeader({
   selectedDate,
   todayKey,
   weekStartsOnMonday,
-  showTimeline,
   onSelectDate,
-  onToggleTimeline,
 }: TodayHeaderProps) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const pickerContainerRef = useRef<HTMLDivElement | null>(null);
@@ -100,22 +96,6 @@ export function TodayHeader({
           className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
         >
           <ChevronRight className="h-4 w-4" strokeWidth={1.85} />
-        </button>
-
-        <span className="hidden lg:block h-4 w-px bg-hairline mx-1.5" aria-hidden="true" />
-
-        <button
-          type="button"
-          onClick={() => void onToggleTimeline()}
-          aria-pressed={showTimeline}
-          className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-            showTimeline
-              ? 'bg-surface-subtle text-ink'
-              : 'text-ink-muted hover:text-ink hover:bg-surface-subtle/60'
-          }`}
-        >
-          <PanelRight className="h-3.5 w-3.5" strokeWidth={1.85} />
-          <span>Schedule</span>
         </button>
       </div>
     </header>

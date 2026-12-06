@@ -117,7 +117,7 @@ export function DayTimeline({
   return (
     <aside
       aria-label="Day schedule"
-      className="lg:border-l lg:border-hairline lg:pl-7 space-y-3"
+      className="space-y-3"
     >
       <div className="flex items-center justify-between">
         <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">

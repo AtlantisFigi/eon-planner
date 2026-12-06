@@ -49,6 +49,26 @@ export function DailyNoteCard({
     });
   };
 
+  const flushPendingRef = useRef(flushPending);
+  flushPendingRef.current = flushPending;
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingRef.current();
+      }
+    };
+    const handlePageHide = () => {
+      flushPendingRef.current();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, []);
+
   useEffect(() => {
     currentDateRef.current = date;
     setDraft(savedNote?.content ?? '');
@@ -77,7 +97,7 @@ export function DailyNoteCard({
     }
     timerRef.current = window.setTimeout(() => {
       flushPending();
-    }, 450);
+    }, 1000);
   };
 
   return (

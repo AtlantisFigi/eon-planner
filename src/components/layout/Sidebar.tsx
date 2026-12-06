@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { ChevronDown, ChevronRight, Compass, Moon, Sun } from 'lucide-react';
+import { ChevronDown, ChevronRight, Compass, Moon, Sun, WifiOff } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import type { NavTab } from '../../types/planner';
 import { NAV_ITEMS } from './navigation';
 
@@ -11,6 +12,7 @@ interface SidebarProps {
 
 export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
   const { data, toggleTheme, toggleYearFocus } = usePlanner();
+  const isOnline = useOnlineStatus();
   const isDark = data.preferences.theme === 'dark';
   const isCollapsed = data.preferences.yearFocusCollapsed;
   const currentYear = new Date().getFullYear();
@@ -31,10 +33,21 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
 
   return (
     <aside className="hidden md:flex md:w-60 md:shrink-0 md:flex-col bg-sidebar border-r border-hairline h-screen sticky top-0 select-none">
-      <div className="px-5 pt-6 pb-5 border-b border-hairline">
+      <div className="px-5 pt-6 pb-5 border-b border-hairline flex items-center justify-between gap-2">
         <span className="font-serif text-xl font-medium tracking-tight text-ink">
           Eon
         </span>
+
+        {!isOnline && (
+          <span
+            role="status"
+            title="Offline — changes are saved locally and will sync when you reconnect"
+            className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink-muted"
+          >
+            <WifiOff className="h-3 w-3 shrink-0" strokeWidth={1.85} />
+            <span>Offline</span>
+          </span>
+        )}
       </div>
 
       <nav aria-label="Primary" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">

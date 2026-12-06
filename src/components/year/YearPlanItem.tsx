@@ -73,6 +73,26 @@ export function YearPlanItem({
     });
   };
 
+  const flushPendingRef = useRef(flushPending);
+  flushPendingRef.current = flushPending;
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingRef.current();
+      }
+    };
+    const handlePageHide = () => {
+      flushPendingRef.current();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -110,7 +130,7 @@ export function YearPlanItem({
     }
     timerRef.current = window.setTimeout(() => {
       flushPending();
-    }, 350);
+    }, 1000);
   };
 
   const handleTitleChange = (nextTitle: string) => {

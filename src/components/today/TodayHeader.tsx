@@ -102,13 +102,13 @@ export function TodayHeader({
           <ChevronRight className="h-4 w-4" strokeWidth={1.85} />
         </button>
 
-        <span className="h-4 w-px bg-hairline mx-1.5" aria-hidden="true" />
+        <span className="hidden lg:block h-4 w-px bg-hairline mx-1.5" aria-hidden="true" />
 
         <button
           type="button"
           onClick={() => void onToggleTimeline()}
           aria-pressed={showTimeline}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+          className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
             showTimeline
               ? 'bg-surface-subtle text-ink'
               : 'text-ink-muted hover:text-ink hover:bg-surface-subtle/60'

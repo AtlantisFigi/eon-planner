@@ -4,12 +4,18 @@ import type { DailyNote } from '../../types/planner';
 interface DailyNoteCardProps {
   date: string;
   savedNote: DailyNote | undefined;
+  resizeTrigger?: string;
   onSaveNote: (date: string, content: string) => Promise<void>;
 }
 
 type SaveState = 'idle' | 'saving' | 'saved';
 
-export function DailyNoteCard({ date, savedNote, onSaveNote }: DailyNoteCardProps) {
+export function DailyNoteCard({
+  date,
+  savedNote,
+  resizeTrigger,
+  onSaveNote,
+}: DailyNoteCardProps) {
   const [draft, setDraft] = useState<string>(savedNote?.content ?? '');
   const [saveState, setSaveState] = useState<SaveState>('idle');
 
@@ -62,8 +68,9 @@ export function DailyNoteCard({ date, savedNote, onSaveNote }: DailyNoteCardProp
   }, [savedNote?.content]);
 
   useEffect(() => {
-    resizeTextarea();
-  }, [draft]);
+    const frameId = window.requestAnimationFrame(resizeTextarea);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [draft, resizeTrigger]);
 
   const handleChange = (nextContent: string) => {
     setDraft(nextContent);

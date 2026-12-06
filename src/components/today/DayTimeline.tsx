@@ -14,6 +14,7 @@ interface DayTimelineProps {
   selectedDate: string;
   todayKey: string;
   events: Task[];
+  scrollTrigger?: string;
   onCreateAtTime: (startTime: string) => void;
   onEditEvent: (task: Task) => void;
   onMoveEvent: (taskId: string, startTime: string) => Promise<void>;
@@ -28,6 +29,7 @@ export function DayTimeline({
   selectedDate,
   todayKey,
   events,
+  scrollTrigger,
   onCreateAtTime,
   onEditEvent,
   onMoveEvent,
@@ -55,14 +57,17 @@ export function DayTimeline({
   }, []);
 
   useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    const focusHour =
-      selectedDate === todayKey
-        ? Math.max(startHour, Math.min(endHour - 4, Math.floor(getCurrentMinutes() / 60) - 2))
-        : startHour;
-    container.scrollTop = Math.max(0, (focusHour - startHour) * HOUR_HEIGHT);
-  }, [selectedDate, todayKey, startHour, endHour]);
+    const frameId = window.requestAnimationFrame(() => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      const focusHour =
+        selectedDate === todayKey
+          ? Math.max(startHour, Math.min(endHour - 4, Math.floor(getCurrentMinutes() / 60) - 2))
+          : startHour;
+      container.scrollTop = Math.max(0, (focusHour - startHour) * HOUR_HEIGHT);
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [selectedDate, todayKey, startHour, endHour, scrollTrigger]);
 
   const computeSnappedMinutes = (clientY: number): number | null => {
     const el = slotContainerRef.current;
@@ -112,7 +117,7 @@ export function DayTimeline({
   return (
     <aside
       aria-label="Day schedule"
-      className="pt-6 border-t border-hairline lg:pt-0 lg:border-t-0 lg:border-l lg:border-hairline lg:pl-7 space-y-3"
+      className="lg:border-l lg:border-hairline lg:pl-7 space-y-3"
     >
       <div className="flex items-center justify-between">
         <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
@@ -127,7 +132,7 @@ export function DayTimeline({
 
       <div
         ref={scrollContainerRef}
-        className="max-h-[480px] lg:max-h-[680px] overflow-y-auto pr-1 -mr-1"
+        className="max-h-[calc(100dvh-270px)] min-h-[360px] lg:min-h-0 lg:max-h-[680px] overflow-y-auto pr-1 -mr-1"
       >
         <div className="relative flex pt-2" style={{ height: `${totalHeight + 8}px` }}>
           <div className="w-12 shrink-0 select-none">

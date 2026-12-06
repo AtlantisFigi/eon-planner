@@ -111,7 +111,7 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Calm single-line date header (`Today` + clickable date picker, `< >`, conditional `Back to today`, and `Schedule` visibility toggle).
 - [x] Paper-first Priority To-Do list: inline quick add, check off, click to edit/delete/notes, and drag-and-drop vertical priority reordering (plus up/down controls in modal).
 - [x] Compact rollover bar: detect unfinished to-dos from previous dates and move them to Today in 1 click (or review individually).
-- [x] Calm, collapsible Day Schedule timeline (`08:00`–`20:00` default, single hairline per hour): click a slot to add a timed event, drag vertically to reschedule.
+- [x] Calm, collapsible Day Schedule timeline (`08:00`–`20:00` default, single hairline per hour; `Tasks / Schedule` toggle on mobile, collapsible side panel on desktop): click a slot to add a timed event, drag vertically to reschedule.
 - [x] Borderless, auto-saving Daily Note field directly on the paper canvas beneath the day's tasks.
 - [x] Verify build & commit (`refactor(step-2): ...`).
 
@@ -123,7 +123,7 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 
 ### Step 4 — Year Plans (Focus Board)
 - [ ] Year View with year switcher (e.g., 2026, 2027) and clean cards for yearly intentions/plans (**no checkboxes** — title, notes/description, reorderable).
-- [ ] Wire up the subtle, collapsible **Year Focus** section in the desktop sidebar and mobile header so current-year intentions stay gently visible.
+- [ ] Wire up the subtle, collapsible **Year Focus** section in the desktop sidebar so current-year intentions stay gently visible.
 - [ ] Verify build & commit (`feat(step-4): ...`).
 
 ### Step 5 — Notes Tab (Google Keep-style)

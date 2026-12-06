@@ -16,7 +16,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
       <Sidebar activeTab={activeTab} onSelectTab={onSelectTab} />
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <MobileHeader activeTab={activeTab} onSelectTab={onSelectTab} />
+        <MobileHeader activeTab={activeTab} />
 
         <main className="flex-1">
           <div className="max-w-5xl mx-auto px-5 sm:px-8 py-6 sm:py-10 pb-24 md:pb-12">

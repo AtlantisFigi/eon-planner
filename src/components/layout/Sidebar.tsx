@@ -32,14 +32,9 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
   return (
     <aside className="hidden md:flex md:w-60 md:shrink-0 md:flex-col bg-sidebar border-r border-hairline h-screen sticky top-0 select-none">
       <div className="px-5 pt-6 pb-5 border-b border-hairline">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">
-            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-          </span>
-          <span className="font-serif text-xl font-medium tracking-tight text-ink">
-            Eon
-          </span>
-        </div>
+        <span className="font-serif text-xl font-medium tracking-tight text-ink">
+          Eon
+        </span>
       </div>
 
       <nav aria-label="Primary" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">

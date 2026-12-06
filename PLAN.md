@@ -128,10 +128,10 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Wire up the subtle, collapsible **Year Focus** section in the desktop sidebar so current-year intentions stay gently visible.
 - [x] Verify build & commit (`feat(step-4): ...`).
 
-### Step 5 — Notes Tab (Google Keep-style)
-- [ ] Responsive masonry card grid for standalone notes.
-- [ ] Create/edit freeform text notes or quick checklist notes, choose subtle paper card tints, pin/unpin notes to top, and instant search/filter.
-- [ ] Verify build & commit (`feat(step-5): ...`).
+### Step 5 — Notes Tab (Connected Paper Notes)
+- [x] Calm vertical list of freeform text notes showing title and content preview, with title search bar and pin-to-top support.
+- [x] Full-width auto-saving writing view with `@`-mention autocomplete and clickable note links in both Notes and Task/Calendar descriptions, plus `"Linked from"` backlinks.
+- [x] Verify build & commit (`feat(step-5): ...`).
 
 ### Step 6 — Data Export & Import (JSON Backup)
 - [ ] Export Data in Settings: download `planner-backup-YYYY-MM-DD.json` with full `schemaVersion: 1` payload.

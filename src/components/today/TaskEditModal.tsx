@@ -1,8 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Repeat, Trash2, X } from 'lucide-react';
-import type { CreateTaskInput, UpdateTaskPatch } from '../../context/PlannerContext';
+import {
+  usePlanner,
+  type CreateTaskInput,
+  type UpdateTaskPatch,
+} from '../../context/PlannerContext';
 import type { RecurrenceFrequency, RecurrenceRule, Task } from '../../types/planner';
 import { addDays, formatDuration, minutesToTime, timeToMinutes } from '../../utils/date';
+import { MentionTextarea } from '../notes/MentionTextarea';
 
 const REPEAT_OPTIONS: { value: 'none' | RecurrenceFrequency; label: string }[] = [
   { value: 'none', label: 'None' },
@@ -47,6 +52,7 @@ export function TaskEditModal({
   onUpdate,
   onDelete,
 }: TaskEditModalProps) {
+  const { data, openNote } = usePlanner();
   const [title, setTitle] = useState(task?.title ?? '');
   const [notes, setNotes] = useState(task?.notes ?? '');
   const [date, setDate] = useState<string>(task?.date ?? initialDate);
@@ -373,12 +379,17 @@ export function TaskEditModal({
             <label htmlFor="task-notes-input" className="block text-xs font-medium text-ink-secondary">
               Notes
             </label>
-            <textarea
+            <MentionTextarea
               id="task-notes-input"
               rows={2}
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional details..."
+              onChange={setNotes}
+              placeholder="Optional details... Type @ to link a note"
+              notes={data.keepNotes}
+              onOpenNote={(noteId) => {
+                onClose();
+                openNote(noteId);
+              }}
               className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent resize-y"
             />
           </div>

@@ -10,6 +10,8 @@ import {
 import { createDefaultPlannerData, localStorageProvider, type StorageProvider } from '../storage';
 import type {
   DailyNote,
+  KeepNote,
+  NavTab,
   PlannerData,
   Preferences,
   RecurrenceRule,
@@ -45,6 +47,12 @@ export type UpdateTaskPatch = Partial<
 interface PlannerContextValue {
   data: PlannerData;
   isLoaded: boolean;
+  activeTab: NavTab;
+  setActiveTab: (tab: NavTab) => void;
+  activeNoteId: string | null;
+  setActiveNoteId: (id: string | null) => void;
+  openNote: (noteId: string) => void;
+  openTaskDate: (task: Task) => void;
   selectedDate: string;
   setSelectedDate: (date: string) => void;
   updatePreferences: (patch: Partial<Preferences>) => Promise<void>;
@@ -67,6 +75,12 @@ interface PlannerContextValue {
   ) => Promise<void>;
   deleteYearPlan: (id: string) => Promise<void>;
   reorderYearPlans: (year: number, orderedIds: string[]) => Promise<void>;
+  addNote: (initial?: { title?: string; content?: string }) => Promise<KeepNote>;
+  updateNote: (
+    id: string,
+    patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>,
+  ) => Promise<void>;
+  deleteNote: (id: string) => Promise<void>;
 }
 
 const PlannerContext = createContext<PlannerContextValue | null>(null);
@@ -136,7 +150,19 @@ export function PlannerProvider({
   const [data, setData] = useState<PlannerData>(() => createDefaultPlannerData());
   const dataRef = useRef<PlannerData>(data);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [activeTab, setActiveTab] = useState<NavTab>('tasks');
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayKey());
+
+  const openNote = useCallback((noteId: string) => {
+    setActiveNoteId(noteId);
+    setActiveTab('notes');
+  }, []);
+
+  const openTaskDate = useCallback((task: Task) => {
+    setSelectedDate(task.date);
+    setActiveTab(task.startTime ? 'calendar' : 'tasks');
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -479,11 +505,75 @@ export function PlannerProvider({
     [commitYearPlans],
   );
 
+  const commitNotes = useCallback(
+    async (nextNotes: KeepNote[]) => {
+      const nextData: PlannerData = {
+        ...dataRef.current,
+        keepNotes: nextNotes,
+      };
+      dataRef.current = nextData;
+      setData(nextData);
+      await storage.saveKeepNotes(nextNotes);
+    },
+    [storage],
+  );
+
+  const addNote = useCallback(
+    async (initial?: { title?: string; content?: string }): Promise<KeepNote> => {
+      const now = new Date().toISOString();
+      const newNote: KeepNote = {
+        id: createId('note'),
+        title: initial?.title ?? '',
+        mode: 'text',
+        content: initial?.content ?? '',
+        color: 'default',
+        pinned: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await commitNotes([newNote, ...dataRef.current.keepNotes]);
+      return newNote;
+    },
+    [commitNotes],
+  );
+
+  const updateNote = useCallback(
+    async (id: string, patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>) => {
+      const now = new Date().toISOString();
+      const nextNotes = dataRef.current.keepNotes.map((note) =>
+        note.id === id
+          ? {
+              ...note,
+              ...patch,
+              updatedAt: now,
+            }
+          : note,
+      );
+      await commitNotes(nextNotes);
+    },
+    [commitNotes],
+  );
+
+  const deleteNote = useCallback(
+    async (id: string) => {
+      const nextNotes = dataRef.current.keepNotes.filter((note) => note.id !== id);
+      setActiveNoteId((prev) => (prev === id ? null : prev));
+      await commitNotes(nextNotes);
+    },
+    [commitNotes],
+  );
+
   return (
     <PlannerContext.Provider
       value={{
         data,
         isLoaded,
+        activeTab,
+        setActiveTab,
+        activeNoteId,
+        setActiveNoteId,
+        openNote,
+        openTaskDate,
         selectedDate,
         setSelectedDate,
         updatePreferences,
@@ -503,6 +593,9 @@ export function PlannerProvider({
         updateYearPlan,
         deleteYearPlan,
         reorderYearPlans,
+        addNote,
+        updateNote,
+        deleteNote,
       }}
     >
       {children}

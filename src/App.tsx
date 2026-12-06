@@ -1,15 +1,13 @@
-import { useState } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { CalendarView } from './components/views/CalendarView';
-import { PlaceholderView } from './components/views/PlaceholderView';
+import { NotesView } from './components/views/NotesView';
 import { SettingsView } from './components/views/SettingsView';
 import { TasksView } from './components/views/TasksView';
 import { YearView } from './components/views/YearView';
-import { PlannerProvider } from './context/PlannerContext';
-import type { NavTab } from './types/planner';
+import { PlannerProvider, usePlanner } from './context/PlannerContext';
 
 function PlannerApp() {
-  const [activeTab, setActiveTab] = useState<NavTab>('tasks');
+  const { activeTab, setActiveTab } = usePlanner();
 
   return (
     <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>
@@ -19,10 +17,10 @@ function PlannerApp() {
         <CalendarView />
       ) : activeTab === 'year' ? (
         <YearView />
-      ) : activeTab === 'settings' ? (
-        <SettingsView />
+      ) : activeTab === 'notes' ? (
+        <NotesView />
       ) : (
-        <PlaceholderView tab={activeTab} />
+        <SettingsView />
       )}
     </AppShell>
   );

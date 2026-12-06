@@ -128,7 +128,7 @@ export function formatHourLabel(hour: number): string {
 
 export function formatTimeRange(startTime: string, durationMinutes = 60): string {
   const startMinutes = timeToMinutes(startTime);
-  const endMinutes = Math.min(1440, startMinutes + Math.max(15, durationMinutes));
+  const endMinutes = Math.min(1440, startMinutes + Math.max(1, durationMinutes));
   const endTime = endMinutes >= 1440 ? '24:00' : minutesToTime(endMinutes);
   return `${startTime} – ${endTime}`;
 }

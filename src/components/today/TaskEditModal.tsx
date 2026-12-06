@@ -2,9 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
 import type { CreateTaskInput, UpdateTaskPatch } from '../../context/PlannerContext';
 import type { Task } from '../../types/planner';
-import { addDays, formatDuration } from '../../utils/date';
-
-const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120];
+import { addDays, formatDuration, minutesToTime, timeToMinutes } from '../../utils/date';
 
 interface TaskEditModalProps {
   kind: 'todo' | 'event';
@@ -40,13 +38,33 @@ export function TaskEditModal({
   const [title, setTitle] = useState(task?.title ?? '');
   const [notes, setNotes] = useState(task?.notes ?? '');
   const [date, setDate] = useState<string>(task?.date ?? initialDate);
-  const [startTime, setStartTime] = useState<string>(
-    kind === 'event' ? (task?.startTime ?? initialStartTime) : '',
-  );
-  const [durationMinutes, setDurationMinutes] = useState<number>(
-    task?.durationMinutes ?? 60,
-  );
+  const initialStart = kind === 'event' ? (task?.startTime ?? initialStartTime) : '';
+  const initialEnd =
+    kind === 'event'
+      ? minutesToTime(
+          Math.min(1439, timeToMinutes(initialStart) + (task?.durationMinutes ?? 60)),
+        )
+      : '';
+  const [startTime, setStartTime] = useState<string>(initialStart);
+  const [endTime, setEndTime] = useState<string>(initialEnd);
   const [isSaving, setIsSaving] = useState(false);
+
+  const computedDurationMinutes =
+    kind === 'event' && startTime && endTime
+      ? timeToMinutes(endTime) - timeToMinutes(startTime)
+      : 0;
+  const isTimeRangeInvalid =
+    kind === 'event' && (!startTime || !endTime || computedDurationMinutes <= 0);
+
+  const handleStartTimeChange = (nextStart: string) => {
+    if (nextStart && startTime && endTime) {
+      const currentDuration = timeToMinutes(endTime) - timeToMinutes(startTime);
+      const preservedDuration = currentDuration > 0 ? currentDuration : 60;
+      const nextEndMinutes = Math.min(1439, timeToMinutes(nextStart) + preservedDuration);
+      setEndTime(minutesToTime(nextEndMinutes));
+    }
+    setStartTime(nextStart);
+  };
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -64,7 +82,7 @@ export function TaskEditModal({
     event.preventDefault();
     const trimmed = title.trim();
     if (!trimmed || isSaving) return;
-    if (kind === 'event' && !startTime) return;
+    if (isTimeRangeInvalid) return;
 
     setIsSaving(true);
     try {
@@ -74,7 +92,7 @@ export function TaskEditModal({
           notes: notes.trim() || undefined,
           date,
           startTime: kind === 'event' ? startTime : undefined,
-          durationMinutes: kind === 'event' ? durationMinutes : undefined,
+          durationMinutes: kind === 'event' ? computedDurationMinutes : undefined,
         });
       } else if (task) {
         await onUpdate(task.id, {
@@ -82,7 +100,7 @@ export function TaskEditModal({
           notes: notes.trim() || undefined,
           date,
           startTime: kind === 'event' ? startTime : undefined,
-          durationMinutes: kind === 'event' ? durationMinutes : undefined,
+          durationMinutes: kind === 'event' ? computedDurationMinutes : undefined,
         });
       }
       onClose();
@@ -153,40 +171,59 @@ export function TaskEditModal({
           </div>
 
           {kind === 'event' && (
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <label htmlFor="event-start-time" className="block text-xs font-medium text-ink-secondary">
-                  Start time
-                </label>
-                <input
-                  id="event-start-time"
-                  type="time"
-                  required
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  className="rounded-xl border border-hairline bg-canvas px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="event-start-time"
+                    className="block text-xs font-medium text-ink-secondary"
+                  >
+                    Start
+                  </label>
+                  <input
+                    id="event-start-time"
+                    type="time"
+                    required
+                    value={startTime}
+                    onChange={(e) => handleStartTimeChange(e.target.value)}
+                    className="w-full rounded-xl border border-hairline bg-canvas px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent"
+                  />
+                </div>
 
-              <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-ink-secondary">Duration</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {DURATION_OPTIONS.map((minutes) => (
-                    <button
-                      key={minutes}
-                      type="button"
-                      onClick={() => setDurationMinutes(minutes)}
-                      className={`px-2.5 py-1 rounded-lg text-xs border transition-colors cursor-pointer ${
-                        durationMinutes === minutes
-                          ? 'bg-accent-soft text-accent border-accent/30 font-medium'
-                          : 'bg-surface-subtle text-ink-secondary border-hairline hover:text-ink'
-                      }`}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="event-end-time"
+                      className="block text-xs font-medium text-ink-secondary"
                     >
-                      {formatDuration(minutes)}
-                    </button>
-                  ))}
+                      End
+                    </label>
+                    {computedDurationMinutes > 0 && (
+                      <span className="text-[11px] tabular-nums text-ink-muted">
+                        {formatDuration(computedDurationMinutes)}
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="event-end-time"
+                    type="time"
+                    required
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className={`w-full rounded-xl border bg-canvas px-3 py-2 text-sm text-ink focus:outline-none ${
+                      isTimeRangeInvalid && startTime && endTime
+                        ? 'border-rose-500 focus:border-rose-500'
+                        : 'border-hairline focus:border-accent'
+                    }`}
+                  />
                 </div>
               </div>
+
+              {isTimeRangeInvalid && startTime && endTime && (
+                <p className="text-xs text-rose-600 dark:text-rose-400">
+                  End time must be after start time.
+                </p>
+              )}
             </div>
           )}
 
@@ -292,7 +329,7 @@ export function TaskEditModal({
               </button>
               <button
                 type="submit"
-                disabled={!title.trim() || isSaving}
+                disabled={!title.trim() || isTimeRangeInvalid || isSaving}
                 className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
               >
                 {mode === 'create' ? 'Add' : 'Save'}

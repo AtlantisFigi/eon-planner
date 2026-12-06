@@ -41,7 +41,7 @@ function NoteEditor({
   onDelete,
   onOpenNote,
 }: NoteEditorProps) {
-  const { data, openTaskDate } = usePlanner();
+  const { data, openTaskDate, setSelectedDate, setActiveTab } = usePlanner();
   const [title, setTitle] = useState(note.title);
   const [content, setContent] = useState(note.content);
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -147,6 +147,8 @@ function NoteEditor({
   );
 
   const hasBacklinks = backlinks.notes.length > 0 || backlinks.tasks.length > 0;
+  const linkedDailyDate =
+    note.dailyDate ?? (note.id.startsWith('daily-') ? note.id.slice('daily-'.length) : undefined);
 
   return (
     <div className="space-y-6">
@@ -170,6 +172,21 @@ function NoteEditor({
             >
               {saveState === 'saving' ? 'Saving...' : 'Saved'}
             </span>
+          )}
+
+          {linkedDailyDate && (
+            <button
+              type="button"
+              onClick={() => {
+                flushPending();
+                setSelectedDate(linkedDailyDate);
+                setActiveTab('tasks');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-hairline bg-surface-subtle text-ink-secondary hover:text-ink transition-colors cursor-pointer"
+            >
+              <span>Tasks · {formatShortDate(linkedDailyDate)}</span>
+              <ArrowUpRight className="h-3 w-3" strokeWidth={1.85} />
+            </button>
           )}
 
           <button

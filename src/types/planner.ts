@@ -55,6 +55,7 @@ export interface KeepNote {
   checklistItems?: KeepNoteChecklistItem[];
   color: string;
   pinned: boolean;
+  dailyDate?: string;
   createdAt: string;
   updatedAt: string;
 }

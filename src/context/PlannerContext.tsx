@@ -143,6 +143,20 @@ function getNextTodoOrder(tasks: Task[], date: string): number {
   return maxOrder + 1;
 }
 
+function getDailyNoteId(date: string): string {
+  return `daily-${date}`;
+}
+
+function isLinkedToDailyDate(note: KeepNote, date: string): boolean {
+  return note.dailyDate === date || note.id === getDailyNoteId(date);
+}
+
+function getLinkedDailyDate(note: KeepNote): string | undefined {
+  if (note.dailyDate) return note.dailyDate;
+  if (note.id.startsWith('daily-')) return note.id.slice('daily-'.length);
+  return undefined;
+}
+
 export function PlannerProvider({
   children,
   storage = localStorageProvider,
@@ -168,9 +182,41 @@ export function PlannerProvider({
     let active = true;
     storage.loadAll().then((loaded) => {
       if (!active) return;
-      dataRef.current = loaded;
-      setData(loaded);
+
+      const missingDailyKeepNotes: KeepNote[] = [];
+      for (const dn of Object.values(loaded.dailyNotes)) {
+        if (dn.content.trim() === '') continue;
+        const alreadyLinked = loaded.keepNotes.some((kn) => isLinkedToDailyDate(kn, dn.date));
+        if (!alreadyLinked) {
+          missingDailyKeepNotes.push({
+            id: getDailyNoteId(dn.date),
+            dailyDate: dn.date,
+            title: dn.date,
+            mode: 'text',
+            content: dn.content,
+            color: 'default',
+            pinned: false,
+            createdAt: dn.updatedAt,
+            updatedAt: dn.updatedAt,
+          });
+        }
+      }
+
+      const finalData: PlannerData =
+        missingDailyKeepNotes.length > 0
+          ? {
+              ...loaded,
+              keepNotes: [...missingDailyKeepNotes, ...loaded.keepNotes],
+            }
+          : loaded;
+
+      dataRef.current = finalData;
+      setData(finalData);
       setIsLoaded(true);
+
+      if (missingDailyKeepNotes.length > 0) {
+        void storage.saveKeepNotes(finalData.keepNotes);
+      }
     });
     return () => {
       active = false;
@@ -403,22 +449,65 @@ export function PlannerProvider({
 
   const saveDailyNote = useCallback(
     async (date: string, content: string) => {
+      const now = new Date().toISOString();
       const note: DailyNote = {
         date,
         content,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       };
       const nextDailyNotes = {
         ...dataRef.current.dailyNotes,
         [date]: note,
       };
+
+      const existing = dataRef.current.keepNotes.find((kn) => isLinkedToDailyDate(kn, date));
+      let nextKeepNotes = dataRef.current.keepNotes;
+      let keepNotesChanged = false;
+
+      if (!existing) {
+        if (content.trim() !== '') {
+          const newKeepNote: KeepNote = {
+            id: getDailyNoteId(date),
+            dailyDate: date,
+            title: date,
+            mode: 'text',
+            content,
+            color: 'default',
+            pinned: false,
+            createdAt: now,
+            updatedAt: now,
+          };
+          nextKeepNotes = [newKeepNote, ...dataRef.current.keepNotes];
+          keepNotesChanged = true;
+        }
+      } else if (content.trim() === '' && !existing.pinned && existing.title === date) {
+        nextKeepNotes = dataRef.current.keepNotes.filter((kn) => kn.id !== existing.id);
+        keepNotesChanged = true;
+      } else if (existing.content !== content) {
+        nextKeepNotes = dataRef.current.keepNotes.map((kn) =>
+          kn.id === existing.id
+            ? {
+                ...kn,
+                content,
+                updatedAt: now,
+              }
+            : kn,
+        );
+        keepNotesChanged = true;
+      }
+
       const nextData: PlannerData = {
         ...dataRef.current,
         dailyNotes: nextDailyNotes,
+        keepNotes: nextKeepNotes,
       };
       dataRef.current = nextData;
       setData(nextData);
+
       await storage.saveDailyNote(note);
+      if (keepNotesChanged) {
+        await storage.saveKeepNotes(nextKeepNotes);
+      }
     },
     [storage],
   );
@@ -540,6 +629,7 @@ export function PlannerProvider({
   const updateNote = useCallback(
     async (id: string, patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>) => {
       const now = new Date().toISOString();
+      const target = dataRef.current.keepNotes.find((note) => note.id === id);
       const nextNotes = dataRef.current.keepNotes.map((note) =>
         note.id === id
           ? {
@@ -549,18 +639,64 @@ export function PlannerProvider({
             }
           : note,
       );
+
+      const linkedDate = target ? getLinkedDailyDate(target) : undefined;
+      if (linkedDate && patch.content !== undefined) {
+        const syncedDailyNote: DailyNote = {
+          date: linkedDate,
+          content: patch.content,
+          updatedAt: now,
+        };
+        const nextDailyNotes = {
+          ...dataRef.current.dailyNotes,
+          [linkedDate]: syncedDailyNote,
+        };
+        const nextData: PlannerData = {
+          ...dataRef.current,
+          keepNotes: nextNotes,
+          dailyNotes: nextDailyNotes,
+        };
+        dataRef.current = nextData;
+        setData(nextData);
+        await Promise.all([
+          storage.saveKeepNotes(nextNotes),
+          storage.saveDailyNote(syncedDailyNote),
+        ]);
+        return;
+      }
+
       await commitNotes(nextNotes);
     },
-    [commitNotes],
+    [commitNotes, storage],
   );
 
   const deleteNote = useCallback(
     async (id: string) => {
+      const target = dataRef.current.keepNotes.find((note) => note.id === id);
       const nextNotes = dataRef.current.keepNotes.filter((note) => note.id !== id);
       setActiveNoteId((prev) => (prev === id ? null : prev));
+
+      const linkedDate = target ? getLinkedDailyDate(target) : undefined;
+      if (linkedDate && linkedDate in dataRef.current.dailyNotes) {
+        const nextDailyNotes = { ...dataRef.current.dailyNotes };
+        delete nextDailyNotes[linkedDate];
+        const nextData: PlannerData = {
+          ...dataRef.current,
+          keepNotes: nextNotes,
+          dailyNotes: nextDailyNotes,
+        };
+        dataRef.current = nextData;
+        setData(nextData);
+        await Promise.all([
+          storage.saveKeepNotes(nextNotes),
+          storage.saveDailyNotes(nextDailyNotes),
+        ]);
+        return;
+      }
+
       await commitNotes(nextNotes);
     },
-    [commitNotes],
+    [commitNotes, storage],
   );
 
   return (

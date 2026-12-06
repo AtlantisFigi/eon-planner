@@ -25,6 +25,7 @@ interface MentionTextareaProps {
   className?: string;
   autoResize?: boolean;
   minHeightPx?: number;
+  resizeTrigger?: string;
   notes: KeepNote[];
   excludeNoteId?: string;
   onOpenNote: (noteId: string) => void;
@@ -41,6 +42,7 @@ export function MentionTextarea({
   className = '',
   autoResize = false,
   minHeightPx = 120,
+  resizeTrigger,
   notes,
   excludeNoteId,
   onOpenNote,
@@ -60,7 +62,7 @@ export function MentionTextarea({
   useEffect(() => {
     const frameId = window.requestAnimationFrame(resize);
     return () => window.cancelAnimationFrame(frameId);
-  }, [value, autoResize, minHeightPx]);
+  }, [value, autoResize, minHeightPx, resizeTrigger]);
 
   const candidates = useMemo(() => {
     if (!mentionQuery) return [];

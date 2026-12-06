@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
+import { usePlanner } from '../../context/PlannerContext';
 import type { DailyNote } from '../../types/planner';
+import { MentionTextarea } from '../notes/MentionTextarea';
 
 interface DailyNoteCardProps {
   date: string;
@@ -16,22 +19,19 @@ export function DailyNoteCard({
   resizeTrigger,
   onSaveNote,
 }: DailyNoteCardProps) {
+  const { data, openNote } = usePlanner();
   const [draft, setDraft] = useState<string>(savedNote?.content ?? '');
   const [saveState, setSaveState] = useState<SaveState>('idle');
 
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingRef = useRef<{ date: string; content: string } | null>(null);
   const timerRef = useRef<number | null>(null);
   const currentDateRef = useRef<string>(date);
   const saveNoteRef = useRef(onSaveNote);
   saveNoteRef.current = onSaveNote;
 
-  const resizeTextarea = () => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(88, el.scrollHeight)}px`;
-  };
+  const linkedNote = data.keepNotes.find(
+    (n) => n.dailyDate === date || n.id === `daily-${date}`,
+  );
 
   const flushPending = () => {
     if (timerRef.current !== null) {
@@ -67,11 +67,6 @@ export function DailyNoteCard({
     }
   }, [savedNote?.content]);
 
-  useEffect(() => {
-    const frameId = window.requestAnimationFrame(resizeTextarea);
-    return () => window.cancelAnimationFrame(frameId);
-  }, [draft, resizeTrigger]);
-
   const handleChange = (nextContent: string) => {
     setDraft(nextContent);
     setSaveState('saving');
@@ -92,28 +87,52 @@ export function DailyNoteCard({
           Note
         </h2>
 
-        <span
-          aria-live="polite"
-          className={`text-[11px] transition-opacity ${
-            saveState === 'idle'
-              ? 'opacity-0'
-              : saveState === 'saving'
-                ? 'text-ink-muted opacity-100'
-                : 'text-accent opacity-100'
-          }`}
-        >
-          {saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Saved' : ''}
-        </span>
+        <div className="flex items-center gap-3">
+          <span
+            aria-live="polite"
+            className={`text-[11px] transition-opacity ${
+              saveState === 'idle'
+                ? 'opacity-0'
+                : saveState === 'saving'
+                  ? 'text-ink-muted opacity-100'
+                  : 'text-accent opacity-100'
+            }`}
+          >
+            {saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Saved' : ''}
+          </span>
+
+          {linkedNote && (
+            <button
+              type="button"
+              onClick={() => {
+                flushPending();
+                openNote(linkedNote.id);
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:text-accent-hover transition-colors cursor-pointer"
+            >
+              <span>Open in Notes</span>
+              <ArrowUpRight className="h-3 w-3" strokeWidth={1.85} />
+            </button>
+          )}
+        </div>
       </div>
 
-      <textarea
-        ref={textareaRef}
+      <MentionTextarea
         value={draft}
-        onChange={(e) => handleChange(e.target.value)}
+        onChange={handleChange}
         onBlur={flushPending}
-        placeholder="Daily note..."
-        aria-label="Daily Note"
+        autoResize
+        minHeightPx={88}
+        resizeTrigger={resizeTrigger}
+        placeholder="Daily note... Type @ to link a note"
+        ariaLabel="Daily Note"
         rows={3}
+        notes={data.keepNotes}
+        excludeNoteId={linkedNote?.id ?? `daily-${date}`}
+        onOpenNote={(noteId) => {
+          flushPending();
+          openNote(noteId);
+        }}
         className="w-full min-h-[88px] resize-none overflow-hidden rounded-lg p-2 -mx-2 bg-transparent hover:bg-surface-subtle/45 focus:bg-surface-subtle/60 text-sm leading-relaxed text-ink placeholder:text-ink-muted/75 focus:outline-none transition-colors"
       />
     </section>

@@ -1,8 +1,8 @@
 import type { Task } from '../types/planner';
 import { timeToMinutes } from './date';
 
-export const DEFAULT_START_HOUR = 6;
-export const DEFAULT_END_HOUR = 23;
+export const DEFAULT_START_HOUR = 8;
+export const DEFAULT_END_HOUR = 21;
 export const HOUR_HEIGHT = 60;
 export const DEFAULT_DURATION_MINUTES = 60;
 

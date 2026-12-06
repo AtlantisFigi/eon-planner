@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen } from 'lucide-react';
 import type { DailyNote } from '../../types/planner';
-import { formatShortDate } from '../../utils/date';
 
 interface DailyNoteCardProps {
   date: string;
@@ -15,11 +13,19 @@ export function DailyNoteCard({ date, savedNote, onSaveNote }: DailyNoteCardProp
   const [draft, setDraft] = useState<string>(savedNote?.content ?? '');
   const [saveState, setSaveState] = useState<SaveState>('idle');
 
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingRef = useRef<{ date: string; content: string } | null>(null);
   const timerRef = useRef<number | null>(null);
   const currentDateRef = useRef<string>(date);
   const saveNoteRef = useRef(onSaveNote);
   saveNoteRef.current = onSaveNote;
+
+  const resizeTextarea = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(88, el.scrollHeight)}px`;
+  };
 
   const flushPending = () => {
     if (timerRef.current !== null) {
@@ -55,6 +61,10 @@ export function DailyNoteCard({ date, savedNote, onSaveNote }: DailyNoteCardProp
     }
   }, [savedNote?.content]);
 
+  useEffect(() => {
+    resizeTextarea();
+  }, [draft]);
+
   const handleChange = (nextContent: string) => {
     setDraft(nextContent);
     setSaveState('saving');
@@ -69,17 +79,15 @@ export function DailyNoteCard({ date, savedNote, onSaveNote }: DailyNoteCardProp
   };
 
   return (
-    <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 space-y-3">
-      <div className="flex items-center justify-between gap-3 pb-3 border-b border-hairline">
-        <div className="flex items-center gap-2">
-          <BookOpen className="h-4 w-4 text-accent" strokeWidth={1.85} />
-          <h2 className="text-base font-medium text-ink">Daily Note</h2>
-          <span className="text-xs text-ink-muted">· {formatShortDate(date)}</span>
-        </div>
+    <section className="mt-8 pt-5 border-t border-hairline/70 space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+          Note
+        </h2>
 
         <span
           aria-live="polite"
-          className={`text-xs transition-opacity ${
+          className={`text-[11px] transition-opacity ${
             saveState === 'idle'
               ? 'opacity-0'
               : saveState === 'saving'
@@ -92,12 +100,14 @@ export function DailyNoteCard({ date, savedNote, onSaveNote }: DailyNoteCardProp
       </div>
 
       <textarea
+        ref={textareaRef}
         value={draft}
         onChange={(e) => handleChange(e.target.value)}
         onBlur={flushPending}
-        placeholder="Jot down reflections, intentions, or anything on your mind today..."
+        placeholder="Daily note..."
         aria-label="Daily Note"
-        className="w-full min-h-[140px] resize-y bg-transparent text-sm leading-relaxed text-ink placeholder:text-ink-muted focus:outline-none"
+        rows={3}
+        className="w-full min-h-[88px] resize-none overflow-hidden bg-transparent text-sm leading-relaxed text-ink placeholder:text-ink-muted/75 focus:outline-none"
       />
     </section>
   );

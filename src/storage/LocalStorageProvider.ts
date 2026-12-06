@@ -1,5 +1,4 @@
 import type {
-  Category,
   DailyNote,
   KeepNote,
   PlannerBackup,
@@ -9,14 +8,13 @@ import type {
   YearPlan,
 } from '../types/planner';
 import type { StorageProvider } from './StorageProvider';
-import { DEFAULT_CATEGORIES, DEFAULT_PREFERENCES } from './defaults';
+import { DEFAULT_PREFERENCES } from './defaults';
 
 export const STORAGE_KEYS = {
   tasks: 'planner:v1:tasks',
   yearPlans: 'planner:v1:yearPlans',
   dailyNotes: 'planner:v1:dailyNotes',
   keepNotes: 'planner:v1:keepNotes',
-  categories: 'planner:v1:categories',
   preferences: 'planner:v1:preferences',
 } as const;
 
@@ -47,31 +45,23 @@ export class LocalStorageProvider implements StorageProvider {
     const rawDailyNotes = readJson<unknown>(STORAGE_KEYS.dailyNotes, {});
     const rawKeepNotes = readJson<unknown>(STORAGE_KEYS.keepNotes, []);
 
-    const hasStoredCategories = window.localStorage.getItem(STORAGE_KEYS.categories) !== null;
-    const rawCategories = hasStoredCategories
-      ? readJson<unknown>(STORAGE_KEYS.categories, DEFAULT_CATEGORIES)
-      : DEFAULT_CATEGORIES.map((category) => ({ ...category }));
-
-    if (!hasStoredCategories) {
-      writeJson(STORAGE_KEYS.categories, rawCategories);
-    }
-
     const rawPreferences = readJson<unknown>(STORAGE_KEYS.preferences, {});
     const preferences: Preferences = {
       ...DEFAULT_PREFERENCES,
       ...(isPlainObject(rawPreferences) ? (rawPreferences as Partial<Preferences>) : {}),
     };
 
+    const tasks = Array.isArray(rawTasks)
+      ? (rawTasks as Task[]).filter((task) => typeof task?.date === 'string')
+      : [];
+
     return {
-      tasks: Array.isArray(rawTasks) ? (rawTasks as Task[]) : [],
+      tasks,
       yearPlans: Array.isArray(rawYearPlans) ? (rawYearPlans as YearPlan[]) : [],
       dailyNotes: isPlainObject(rawDailyNotes)
         ? (rawDailyNotes as Record<string, DailyNote>)
         : {},
       keepNotes: Array.isArray(rawKeepNotes) ? (rawKeepNotes as KeepNote[]) : [],
-      categories: Array.isArray(rawCategories)
-        ? (rawCategories as Category[])
-        : DEFAULT_CATEGORIES.map((category) => ({ ...category })),
       preferences,
     };
   }
@@ -99,10 +89,6 @@ export class LocalStorageProvider implements StorageProvider {
     writeJson(STORAGE_KEYS.keepNotes, keepNotes);
   }
 
-  async saveCategories(categories: Category[]): Promise<void> {
-    writeJson(STORAGE_KEYS.categories, categories);
-  }
-
   async savePreferences(preferences: Preferences): Promise<void> {
     writeJson(STORAGE_KEYS.preferences, preferences);
   }
@@ -113,7 +99,6 @@ export class LocalStorageProvider implements StorageProvider {
       this.saveYearPlans(data.yearPlans),
       this.saveDailyNotes(data.dailyNotes),
       this.saveKeepNotes(data.keepNotes),
-      this.saveCategories(data.categories),
       this.savePreferences(data.preferences),
     ]);
   }

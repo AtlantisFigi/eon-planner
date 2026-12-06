@@ -1,13 +1,12 @@
 import { Moon, Sun } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
-import { getCategoryPalette } from '../../theme/categories';
 
 export function SettingsView() {
   const { data, updatePreferences } = usePlanner();
   const { theme, weekStartsOnMonday } = data.preferences;
 
   return (
-    <div className="space-y-8">
+    <div className="max-w-2xl space-y-8">
       <header className="space-y-1.5 pb-6 border-b border-hairline">
         <p className="text-xs font-medium uppercase tracking-wider text-ink-muted">
           Preferences &amp; workspace
@@ -92,33 +91,6 @@ export function SettingsView() {
                 }`}
               />
             </button>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <h2 className="text-base font-medium text-ink">Categories</h2>
-              <p className="mt-0.5 text-sm text-ink-secondary">
-                Default pastel labels stored locally. Editing arrives in Step 4.
-              </p>
-            </div>
-            <span className="text-xs text-ink-muted">Read-only preview</span>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {data.categories.map((category) => {
-              const palette = getCategoryPalette(category.color);
-              return (
-                <span
-                  key={category.id}
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border ${palette.bg} ${palette.text} ${palette.border}`}
-                >
-                  <span className={`h-2 w-2 rounded-full ${palette.dot}`} />
-                  <span>{category.name}</span>
-                </span>
-              );
-            })}
           </div>
         </section>
 

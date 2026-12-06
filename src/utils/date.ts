@@ -61,6 +61,19 @@ export function formatShortDate(dateKey: string, referenceYear?: number): string
   });
 }
 
+export function formatCompactHeaderDate(dateKey: string, referenceYear?: number): string {
+  const target = parseDateKey(dateKey);
+  const refYear = referenceYear ?? new Date().getFullYear();
+  const includeYear = target.getFullYear() !== refYear;
+
+  return target.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(includeYear ? { year: 'numeric' } : {}),
+  });
+}
+
 export function timeToMinutes(hhmm: string): number {
   const [hoursStr, minutesStr] = hhmm.split(':');
   const hours = Number(hoursStr);

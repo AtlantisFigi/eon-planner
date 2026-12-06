@@ -26,9 +26,9 @@ const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'today' | 'settings'>, Placeholde
     subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     heading: 'Monthly rhythm at a glance',
     description:
-      'A clean calendar grid with subtle pastel category indicators. Click any day to open it directly in Today view.',
+      'A clean calendar grid with subtle day indicators. Click any day to open it directly in Today view.',
     highlights: [
-      'Uncluttered grid with pastel category dots & previews',
+      'Uncluttered grid with subtle task and event indicators',
       'Quick month navigation',
       'Direct jump into any day’s plan',
     ],
@@ -41,8 +41,8 @@ const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'today' | 'settings'>, Placeholde
       'Yearly plans are guiding intentions and focus points to keep in mind — intentionally designed without checklists.',
     highlights: [
       'Switch between years (e.g., 2026, 2027)',
-      'Calm intention cards with title, notes, and pastel color',
-      'Synced gently to the collapsible Year Focus sidebar card',
+      'Calm intention cards with title and notes',
+      'Synced gently to the collapsible Year Focus sidebar section',
     ],
     stepLabel: 'Coming in Step 4',
   },
@@ -53,7 +53,7 @@ const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'today' | 'settings'>, Placeholde
       'A Google Keep-inspired masonry grid for freeform notes and quick checklists in soft paper tones.',
     highlights: [
       'Freeform text notes and checklist notes',
-      'Subtle pastel card tints & pin-to-top support',
+      'Subtle paper card tints & pin-to-top support',
       'Instant search and filtering',
     ],
     stepLabel: 'Coming in Step 5',

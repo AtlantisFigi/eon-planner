@@ -1,5 +1,4 @@
 import type {
-  Category,
   DailyNote,
   KeepNote,
   PlannerBackup,
@@ -16,7 +15,6 @@ export interface StorageProvider {
   saveDailyNote(note: DailyNote): Promise<void>;
   saveDailyNotes(dailyNotes: Record<string, DailyNote>): Promise<void>;
   saveKeepNotes(keepNotes: KeepNote[]): Promise<void>;
-  saveCategories(categories: Category[]): Promise<void>;
   savePreferences(preferences: Preferences): Promise<void>;
   replaceAll(data: PlannerData): Promise<void>;
   exportBackup(): Promise<PlannerBackup>;

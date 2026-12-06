@@ -8,9 +8,12 @@
 
 - **What we are building:** A personal, standalone planner, calendar, and notes web app (PWA) for both phone and laptop, hosted and synced for **€0/month** via the Firebase Spark Plan.
 - **UI Language:** English (`Today`, `Week`, `Month`, `Year`, `Notes`, `Settings`).
-- **Visual Style:** Warm, calm minimalist aesthetic — soft off-white/cream paper tones, clean typography, subtle hairline borders, and soft pastel category labels (inspired by Sunsama / Things 3), with a **Light / Dark mode toggle**.
+- **Visual Style:** Calm, paper-first minimalist aesthetic — soft off-white/cream paper tones, clean typography, subtle hairline borders, and a single warm terracotta accent (inspired by Things 3 / iA Writer), with a **Light / Dark mode toggle** and no heavy box-in-box cards.
 - **Scope Boundaries (Intentional Simplicity):**
   - Completely standalone — **no** Google Calendar OAuth sync and **no** push notifications, keeping setup, privacy, and maintenance minimal.
+  - **No labels / categories** — keep tasks and views visually monochrome and distraction-free.
+  - **No Inbox / Someday** — Today stays focused on the active day.
+  - **Priority To-Do list instead of timeblocking** — reorder tasks by priority (drag-and-drop) and work top-to-bottom, paired with a calm collapsible Schedule timeline purely for timed calendar events/appointments.
   - **Yearly Plans have NO checkboxes** — they represent annual intentions, themes, and focus points to keep in mind, rather than another checklist.
 
 ---
@@ -53,12 +56,12 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
   - `id: string`
   - `title: string`
   - `notes?: string`
-  - `date: string | null` (`YYYY-MM-DD`, or `null` for **Inbox / Someday**)
+  - `date: string` (`YYYY-MM-DD`)
   - `completed: boolean`
   - `completedDates?: string[]` (per-day completion tracking for recurring items)
-  - `startTime?: string` (`HH:mm` for timed calendar events / timeblocking)
+  - `order?: number` (priority order for to-dos worked top-to-bottom)
+  - `startTime?: string` (`HH:mm` for timed calendar events on the Schedule timeline)
   - `durationMinutes?: number`
-  - `categoryId?: string`
   - `recurrence?: { frequency: 'daily' | 'weekdays' | 'weekly' | 'monthly'; interval?: number; endDate?: string }`
   - `createdAt: string`
   - `updatedAt: string`
@@ -67,7 +70,6 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
   - `year: number`
   - `title: string`
   - `description: string`
-  - `categoryId?: string`
   - `order: number`
   - `createdAt: string`
   - `updatedAt: string`
@@ -85,18 +87,13 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
   - `pinned: boolean`
   - `createdAt: string`
   - `updatedAt: string`
-- **`Category`**
-  - `id: string`
-  - `name: string`
-  - `color: string` (soft pastel token)
-  - `order: number`
-  - Defaults: `Work`, `Personal`, `Health`, `Study`
 - **`Preferences`**
   - `theme: 'light' | 'dark'`
   - `weekStartsOnMonday: boolean`
   - `yearFocusCollapsed: boolean`
+  - `showTimeline: boolean`
 - **`PlannerBackup`**
-  - `{ schemaVersion: 1, exportedAt: string, data: { tasks, yearPlans, dailyNotes, keepNotes, categories, preferences } }`
+  - `{ schemaVersion: 1, exportedAt: string, data: { tasks, yearPlans, dailyNotes, keepNotes, preferences } }`
 
 ---
 
@@ -105,40 +102,38 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 ### Step 1 — Project Setup, Git/GitHub Init, App Shell & Theme
 - [x] Initialize Git repo (`main`), `.gitignore`, and link GitHub remote (when user supplies URL).
 - [x] Scaffold React + TypeScript + Vite + Tailwind CSS in `c:\Users\Hypertana\Documents\Planner`.
-- [x] Configure warm minimalist palette, typography, pastel category tokens, and Light/Dark mode toggle.
+- [x] Configure warm minimalist palette, typography, and Light/Dark mode toggle.
 - [x] Build responsive app shell: desktop sidebar (`Today`, `Week`, `Month`, `Year`, `Notes`, `Settings`, plus collapsible `Year Focus` placeholder) and mobile bottom tab bar.
 - [x] Define TypeScript types (`src/types/planner.ts`) and `LocalStorageProvider` (`src/storage/`).
 - [x] Verify build (`npm.cmd run build`) & commit (`feat(step-1): ...`).
 
-### Step 2 — Today View (To-Dos, Timeblocking, Inbox, Rollover & Daily Note)
-- [x] Date navigation header (`< Today >`, quick jump to Today).
-- [x] Daily To-Do list: add, check off, edit, delete, assign category label.
-- [x] Rollover banner/action: detect unfinished tasks from previous dates and move them to Today with 1 click.
-- [x] Inbox / Someday panel: capture undated tasks and move them to Today (or any date) in 1 click.
-- [x] Day Timeline & Timeblocking: hourly schedule view, add timed calendar items, and assign/drag a to-do onto a time slot (desktop drag-and-drop + mobile quick time picker).
-- [x] Auto-saving Daily Note / journal field at the bottom of the day.
-- [x] Verify build & commit (`feat(step-2): ...`).
+### Step 2 — Today View (Priority To-Dos, Collapsible Schedule, Rollover & Daily Note)
+- [x] Calm single-line date header (`Today` + clickable date picker, `< >`, conditional `Back to today`, and `Schedule` visibility toggle).
+- [x] Paper-first Priority To-Do list: inline quick add, check off, click to edit/delete/notes, and drag-and-drop vertical priority reordering (plus up/down controls in modal).
+- [x] Compact rollover bar: detect unfinished to-dos from previous dates and move them to Today in 1 click (or review individually).
+- [x] Calm, collapsible Day Schedule timeline (`08:00`–`20:00` default, single hairline per hour): click a slot to add a timed event, drag vertically to reschedule.
+- [x] Borderless, auto-saving Daily Note field directly on the paper canvas beneath the day's tasks.
+- [x] Verify build & commit (`refactor(step-2): ...`).
 
 ### Step 3 — Recurrence, Week View & Month Calendar
 - [ ] Recurrence rules (`Daily`, `Weekdays`, `Weekly`, `Monthly`) for both to-dos and timed events, with independent per-day completion state.
-- [ ] Week View: 7-day layout showing tasks and timed items per day, with easy rescheduling across days.
-- [ ] Month Calendar: clean grid with pastel category dots/item previews; clicking a day opens that date in Today/Day view.
+- [ ] Week View: 7-day layout showing priority tasks and timed events per day, with easy rescheduling across days.
+- [ ] Month Calendar: clean grid with subtle day indicators/item previews; clicking a day opens that date in Today/Day view.
 - [ ] Verify build & commit (`feat(step-3): ...`).
 
-### Step 4 — Year Plans (Focus Board) & Categories
-- [ ] Year View with year switcher (e.g., 2026, 2027) and clean cards for yearly intentions/plans (**no checkboxes** — title, notes/description, optional category color, reorderable).
+### Step 4 — Year Plans (Focus Board)
+- [ ] Year View with year switcher (e.g., 2026, 2027) and clean cards for yearly intentions/plans (**no checkboxes** — title, notes/description, reorderable).
 - [ ] Wire up the subtle, collapsible **Year Focus** section in the desktop sidebar and mobile header so current-year intentions stay gently visible.
-- [ ] Category management in Settings (add, rename, recolor, delete pastel labels).
 - [ ] Verify build & commit (`feat(step-4): ...`).
 
 ### Step 5 — Notes Tab (Google Keep-style)
 - [ ] Responsive masonry card grid for standalone notes.
-- [ ] Create/edit freeform text notes or quick checklist notes, choose subtle pastel card colors, pin/unpin notes to top, and instant search/filter.
+- [ ] Create/edit freeform text notes or quick checklist notes, choose subtle paper card tints, pin/unpin notes to top, and instant search/filter.
 - [ ] Verify build & commit (`feat(step-5): ...`).
 
 ### Step 6 — Data Export & Import (JSON Backup)
 - [ ] Export Data in Settings: download `planner-backup-YYYY-MM-DD.json` with full `schemaVersion: 1` payload.
-- [ ] Import Data in Settings: validate JSON schema, display summary counts (tasks, year plans, daily notes, keep notes, categories), and offer **Merge** or **Replace** (with confirmation dialog).
+- [ ] Import Data in Settings: validate JSON schema, display summary counts (tasks, year plans, daily notes, keep notes), and offer **Merge** or **Replace** (with confirmation dialog).
 - [ ] Verify round-trip export → import & commit (`feat(step-6): ...`).
 
 ### Step 7 — Free Firebase Sync, Mobile PWA & Hosting

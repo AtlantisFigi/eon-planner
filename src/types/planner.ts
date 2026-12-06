@@ -12,12 +12,12 @@ export interface Task {
   id: string;
   title: string;
   notes?: string;
-  date: string | null;
+  date: string;
   completed: boolean;
   completedDates?: string[];
+  order?: number;
   startTime?: string;
   durationMinutes?: number;
-  categoryId?: string;
   recurrence?: RecurrenceRule;
   createdAt: string;
   updatedAt: string;
@@ -29,7 +29,6 @@ export interface YearPlan {
   year: number;
   title: string;
   description: string;
-  categoryId?: string;
   order: number;
   createdAt: string;
   updatedAt: string;
@@ -59,29 +58,13 @@ export interface KeepNote {
   updatedAt: string;
 }
 
-export type CategoryColorToken =
-  | 'sky'
-  | 'sand'
-  | 'sage'
-  | 'lavender'
-  | 'rose'
-  | 'peach'
-  | 'mint'
-  | 'stone';
-
-export interface Category {
-  id: string;
-  name: string;
-  color: CategoryColorToken;
-  order: number;
-}
-
 export type ThemeMode = 'light' | 'dark';
 
 export interface Preferences {
   theme: ThemeMode;
   weekStartsOnMonday: boolean;
   yearFocusCollapsed: boolean;
+  showTimeline: boolean;
 }
 
 export interface PlannerData {
@@ -89,7 +72,6 @@ export interface PlannerData {
   yearPlans: YearPlan[];
   dailyNotes: Record<string, DailyNote>;
   keepNotes: KeepNote[];
-  categories: Category[];
   preferences: Preferences;
 }
 

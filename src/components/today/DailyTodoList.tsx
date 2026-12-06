@@ -1,280 +1,232 @@
-import { useState, type FormEvent } from 'react';
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  GripVertical,
-  Pencil,
-  Plus,
-  Trash2,
-} from 'lucide-react';
-import { getCategoryPalette } from '../../theme/categories';
-import type { Category, Task } from '../../types/planner';
-import { formatDuration } from '../../utils/date';
+import { useState, type DragEvent, type FormEvent } from 'react';
+import { Check, ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import type { Task } from '../../types/planner';
+
+const DRAG_DATA_KEY = 'application/x-eon-todo-reorder';
 
 interface DailyTodoListProps {
   selectedDate: string;
   todayKey: string;
   tasks: Task[];
-  categories: Category[];
-  onAddTask: (title: string, categoryId?: string) => Promise<void>;
+  onAddTask: (title: string) => Promise<void>;
   onToggleCompleted: (taskId: string) => Promise<void>;
+  onReorderTasks: (orderedTaskIds: string[]) => Promise<void>;
   onEditTask: (task: Task) => void;
-  onQuickTime: (task: Task) => void;
-  onDeleteTask: (taskId: string) => Promise<void>;
+}
+
+function sortPriorityTasks(tasks: Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    const orderA = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
+    const orderB = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
+    if (orderA !== orderB) return orderA - orderB;
+    return a.createdAt.localeCompare(b.createdAt);
+  });
 }
 
 export function DailyTodoList({
   selectedDate,
   todayKey,
   tasks,
-  categories,
   onAddTask,
   onToggleCompleted,
+  onReorderTasks,
   onEditTask,
-  onQuickTime,
-  onDeleteTask,
 }: DailyTodoListProps) {
   const [title, setTitle] = useState('');
-  const [selectedCategoryId, setSelectedCategoryId] = useState('');
-  const [showCompleted, setShowCompleted] = useState(true);
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropIndicator, setDropIndicator] = useState<{
+    id: string;
+    edge: 'top' | 'bottom';
+  } | null>(null);
 
-  const categoryMap = new Map(categories.map((category) => [category.id, category]));
-  const activeTasks = tasks.filter((task) => !task.completed);
+  const activeTasks = sortPriorityTasks(tasks.filter((task) => !task.completed));
   const completedTasks = tasks.filter((task) => task.completed);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) return;
-    await onAddTask(trimmed, selectedCategoryId || undefined);
+    await onAddTask(trimmed);
     setTitle('');
   };
 
-  const renderTaskRow = (task: Task) => {
-    const category = task.categoryId ? categoryMap.get(task.categoryId) : undefined;
-    const palette = category ? getCategoryPalette(category.color) : null;
+  const handleDragStart = (event: DragEvent<HTMLLIElement>, taskId: string) => {
+    setDraggedId(taskId);
+    event.dataTransfer.setData(DRAG_DATA_KEY, taskId);
+    event.dataTransfer.setData('text/plain', taskId);
+    event.dataTransfer.effectAllowed = 'move';
+  };
 
-    return (
-      <li
-        key={task.id}
-        draggable
-        onDragStart={(e) => {
-          e.dataTransfer.setData('application/x-eon-task-id', task.id);
-          e.dataTransfer.setData('text/plain', task.id);
-          e.dataTransfer.effectAllowed = 'move';
-        }}
-        className={`group flex items-start gap-2.5 rounded-xl border px-3 py-2.5 transition-colors ${
-          task.completed
-            ? 'border-hairline/70 bg-surface-subtle/50 opacity-75'
-            : 'border-hairline bg-canvas/55 hover:bg-surface-subtle/70'
-        }`}
-      >
-        <span
-          className="hidden sm:inline-flex mt-0.5 text-ink-muted/60 group-hover:text-ink-muted cursor-grab active:cursor-grabbing shrink-0"
-          title="Drag onto timeline to timeblock"
-          aria-hidden="true"
-        >
-          <GripVertical className="h-4 w-4" />
-        </span>
+  const handleDragOver = (event: DragEvent<HTMLLIElement>, targetId: string) => {
+    if (!draggedId || draggedId === targetId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
 
-        <button
-          type="button"
-          onClick={() => void onToggleCompleted(task.id)}
-          aria-label={
-            task.completed ? `Mark "${task.title}" as incomplete` : `Mark "${task.title}" as completed`
-          }
-          className={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer ${
-            task.completed
-              ? 'bg-accent border-accent text-white'
-              : 'border-hairline-strong bg-surface text-transparent hover:border-accent'
-          }`}
-        >
-          <Check className="h-3 w-3" strokeWidth={2.4} />
-        </button>
+    const rect = event.currentTarget.getBoundingClientRect();
+    const edge: 'top' | 'bottom' =
+      event.clientY < rect.top + rect.height / 2 ? 'top' : 'bottom';
 
-        <div className="flex-1 min-w-0">
-          <button
-            type="button"
-            onClick={() => onEditTask(task)}
-            className={`text-left text-sm leading-snug break-words cursor-pointer ${
-              task.completed ? 'line-through text-ink-muted' : 'text-ink'
-            }`}
-          >
-            {task.title}
-          </button>
-
-          {task.notes && (
-            <p className="mt-0.5 text-xs text-ink-muted line-clamp-1">{task.notes}</p>
-          )}
-
-          {(palette || task.startTime) && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {palette && category && (
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${palette.bg} ${palette.text} ${palette.border}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${palette.dot}`} />
-                  <span>{category.name}</span>
-                </span>
-              )}
-
-              {task.startTime && (
-                <button
-                  type="button"
-                  onClick={() => onQuickTime(task)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-hairline bg-surface text-ink-secondary hover:text-accent hover:border-accent/40 transition-colors cursor-pointer"
-                >
-                  <Clock className="h-3 w-3 text-accent" />
-                  <span>
-                    {task.startTime} · {formatDuration(task.durationMinutes ?? 60)}
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-0.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
-          <button
-            type="button"
-            onClick={() => onQuickTime(task)}
-            aria-label={`Timeblock "${task.title}"`}
-            title="Timeblock"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-accent hover:bg-surface transition-colors cursor-pointer"
-          >
-            <Clock className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onEditTask(task)}
-            aria-label={`Edit "${task.title}"`}
-            title="Edit"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void onDeleteTask(task.id)}
-            aria-label={`Delete "${task.title}"`}
-            title="Delete"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface transition-colors cursor-pointer"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </li>
+    setDropIndicator((prev) =>
+      prev && prev.id === targetId && prev.edge === edge ? prev : { id: targetId, edge },
     );
   };
 
+  const handleDrop = (event: DragEvent<HTMLLIElement>, targetId: string) => {
+    event.preventDefault();
+    const sourceId = draggedId || event.dataTransfer.getData(DRAG_DATA_KEY);
+    const indicator = dropIndicator;
+    setDraggedId(null);
+    setDropIndicator(null);
+
+    if (!sourceId || sourceId === targetId) return;
+
+    const currentIds = activeTasks.map((task) => task.id);
+    const withoutSource = currentIds.filter((id) => id !== sourceId);
+    const targetIndex = withoutSource.indexOf(targetId);
+    if (targetIndex === -1) return;
+
+    const insertIndex = indicator?.edge === 'bottom' ? targetIndex + 1 : targetIndex;
+    withoutSource.splice(insertIndex, 0, sourceId);
+
+    void onReorderTasks(withoutSource);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedId(null);
+    setDropIndicator(null);
+  };
+
   return (
-    <section className="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
-      <div className="flex items-baseline justify-between gap-2">
-        <div>
-          <h2 className="text-base font-medium text-ink">To-Do</h2>
-          <p className="text-xs text-ink-muted">
-            {activeTasks.length === 0
-              ? 'Nothing remaining on this day'
-              : `${activeTasks.length} remaining`}
-          </p>
-        </div>
-        <span className="hidden sm:inline text-[11px] text-ink-muted">
-          Drag onto timeline to schedule
-        </span>
-      </div>
+    <section aria-label="Priority to-do list" className="space-y-1">
+      {activeTasks.length > 0 && (
+        <ul className="divide-y divide-hairline/40">
+          {activeTasks.map((task) => {
+            const isDragging = draggedId === task.id;
+            const showTopLine = dropIndicator?.id === task.id && dropIndicator.edge === 'top';
+            const showBottomLine =
+              dropIndicator?.id === task.id && dropIndicator.edge === 'bottom';
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2.5">
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={
-              selectedDate === todayKey ? 'Add a task for today...' : 'Add a task for this day...'
-            }
-            aria-label="New daily task title"
-            className="flex-1 min-w-0 rounded-xl border border-hairline bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent"
-          />
-          <button
-            type="submit"
-            disabled={!title.trim()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent text-white text-xs font-medium hover:bg-accent-hover disabled:opacity-45 transition-colors cursor-pointer shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Add</span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedCategoryId('')}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
-              selectedCategoryId === ''
-                ? 'bg-surface-subtle text-ink border-hairline-strong'
-                : 'bg-transparent text-ink-muted border-hairline hover:text-ink'
-            }`}
-          >
-            No label
-          </button>
-          {categories.map((category) => {
-            const palette = getCategoryPalette(category.color);
-            const isSelected = selectedCategoryId === category.id;
             return (
-              <button
-                key={category.id}
-                type="button"
-                onClick={() =>
-                  setSelectedCategoryId((prev) => (prev === category.id ? '' : category.id))
-                }
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all cursor-pointer ${
-                  palette.bg
-                } ${palette.text} ${palette.border} ${
-                  isSelected ? 'ring-2 ring-accent/45' : 'opacity-75 hover:opacity-100'
+              <li
+                key={task.id}
+                draggable
+                onDragStart={(e) => handleDragStart(e, task.id)}
+                onDragOver={(e) => handleDragOver(e, task.id)}
+                onDrop={(e) => handleDrop(e, task.id)}
+                onDragEnd={handleDragEnd}
+                className={`relative group flex items-start gap-3 py-2.5 px-2 -mx-2 rounded-lg hover:bg-surface-subtle/55 transition-colors cursor-grab active:cursor-grabbing ${
+                  isDragging ? 'opacity-40' : ''
                 }`}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${palette.dot}`} />
-                <span>{category.name}</span>
-              </button>
+                {showTopLine && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-[1px] inset-x-2 h-0.5 rounded-full bg-accent z-10"
+                  />
+                )}
+                {showBottomLine && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -bottom-[1px] inset-x-2 h-0.5 rounded-full bg-accent z-10"
+                  />
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => void onToggleCompleted(task.id)}
+                  aria-label={`Mark "${task.title}" as completed`}
+                  className="mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border border-hairline-strong text-transparent hover:border-accent transition-colors cursor-pointer"
+                >
+                  <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onEditTask(task)}
+                  className="flex-1 min-w-0 text-left cursor-pointer"
+                >
+                  <span className="block text-[15px] leading-snug text-ink break-words">
+                    {task.title}
+                  </span>
+                  {task.notes && (
+                    <span className="mt-0.5 block text-xs text-ink-muted line-clamp-1">
+                      {task.notes}
+                    </span>
+                  )}
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
+      )}
+
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="flex items-center gap-3 py-2.5 px-2 -mx-2"
+      >
+        <Plus className="h-4 w-4 text-ink-muted shrink-0" strokeWidth={1.85} />
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder={selectedDate === todayKey ? 'Add a task...' : 'Add a task for this day...'}
+          aria-label="New task title"
+          className="flex-1 min-w-0 bg-transparent text-[15px] text-ink placeholder:text-ink-muted/80 focus:outline-none"
+        />
+        {title.trim() !== '' && (
+          <button
+            type="submit"
+            className="text-xs font-medium text-accent hover:text-accent-hover transition-colors cursor-pointer shrink-0"
+          >
+            Add
+          </button>
+        )}
       </form>
 
-      {tasks.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-hairline bg-canvas/50 px-4 py-6 text-center">
-          <p className="text-sm text-ink-secondary">A quiet slate for this day.</p>
-          <p className="mt-1 text-xs text-ink-muted">
-            Add a task above, move something from Inbox, or click a slot on the timeline.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {activeTasks.length > 0 && <ul className="space-y-2">{activeTasks.map(renderTaskRow)}</ul>}
+      {completedTasks.length > 0 && (
+        <div className="pt-4 mt-2 border-t border-hairline/60">
+          <button
+            type="button"
+            onClick={() => setShowCompleted((prev) => !prev)}
+            className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink transition-colors cursor-pointer"
+          >
+            {showCompleted ? (
+              <ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" />
+            )}
+            <span>Completed ({completedTasks.length})</span>
+          </button>
 
-          {completedTasks.length > 0 && (
-            <div className="pt-3 border-t border-hairline">
-              <button
-                type="button"
-                onClick={() => setShowCompleted((prev) => !prev)}
-                className="flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink transition-colors cursor-pointer"
-              >
-                {showCompleted ? (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5" />
-                )}
-                <span>Completed ({completedTasks.length})</span>
-              </button>
+          {showCompleted && (
+            <ul className="mt-2 space-y-0.5">
+              {completedTasks.map((task) => (
+                <li
+                  key={task.id}
+                  className="flex items-start gap-3 py-2 px-2 -mx-2 rounded-lg hover:bg-surface-subtle/40 transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => void onToggleCompleted(task.id)}
+                    aria-label={`Mark "${task.title}" as incomplete`}
+                    className="mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-accent/85 border border-accent/85 text-white transition-colors cursor-pointer"
+                  >
+                    <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                  </button>
 
-              {showCompleted && (
-                <ul className="mt-2.5 space-y-2">{completedTasks.map(renderTaskRow)}</ul>
-              )}
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => onEditTask(task)}
+                    className="flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="block text-[15px] leading-snug line-through text-ink-muted break-words">
+                      {task.title}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       )}

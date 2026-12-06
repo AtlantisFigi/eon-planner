@@ -23,11 +23,3 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'notes', label: 'Notes', icon: StickyNote },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
-
-export function formatHeaderDate(date = new Date()): string {
-  return date.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-  });
-}

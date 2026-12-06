@@ -7,7 +7,7 @@
 ## 1. Project Goal & Design Philosophy
 
 - **What we are building:** A personal, standalone planner, calendar, and notes web app (PWA) for both phone and laptop, hosted and synced for **€0/month** via the Firebase Spark Plan.
-- **UI Language:** English (`Today`, `Week`, `Month`, `Year`, `Notes`, `Settings`).
+- **UI Language:** English (`Tasks`, `Calendar`, `Year`, `Notes`, `Settings`).
 - **Visual Style:** Calm, paper-first minimalist aesthetic — soft off-white/cream paper tones, clean typography, subtle hairline borders, and a single warm terracotta accent (inspired by Things 3 / iA Writer), with a **Light / Dark mode toggle** and no heavy box-in-box cards.
 - **Scope Boundaries (Intentional Simplicity):**
   - Completely standalone — **no** Google Calendar OAuth sync and **no** push notifications, keeping setup, privacy, and maintenance minimal.
@@ -59,6 +59,7 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
   - `date: string` (`YYYY-MM-DD`)
   - `completed: boolean`
   - `completedDates?: string[]` (per-day completion tracking for recurring items)
+  - `excludedDates?: string[]` (single-day skip dates for recurring items)
   - `order?: number` (priority order for to-dos worked top-to-bottom)
   - `startTime?: string` (`HH:mm` for timed calendar events on the Schedule timeline)
   - `durationMinutes?: number`
@@ -115,11 +116,12 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Borderless, auto-saving Daily Note field directly on the paper canvas beneath the day's tasks.
 - [x] Verify build & commit (`refactor(step-2): ...`).
 
-### Step 3 — Recurrence, Week View & Month Calendar
-- [ ] Recurrence rules (`Daily`, `Weekdays`, `Weekly`, `Monthly`) for both to-dos and timed events, with independent per-day completion state.
-- [ ] Week View: 7-day layout showing priority tasks and timed events per day, with easy rescheduling across days.
-- [ ] Month Calendar: clean grid with subtle day indicators/item previews; clicking a day opens that date in Today/Day view.
-- [ ] Verify build & commit (`feat(step-3): ...`).
+### Step 3 — Navigation Restructure, Recurrence, Week View & Month Calendar
+- [x] Restructure primary navigation to 5 domain tabs: `Tasks` (`Day | Week`), `Calendar` (`Day | Week | Month`), `Year`, `Notes`, `Settings`.
+- [x] Recurrence rules (`Daily`, `Weekdays`, `Weekly`, `Monthly` + optional `End date`) for both to-dos and timed events, with independent per-day completion state and `Skip this day` support.
+- [x] Tasks Week View (vertical 7-day priority task list with drag-and-drop rescheduling) & Calendar Week View (desktop 7-column hourly grid + mobile 7-day agenda).
+- [x] Calendar Month View: desktop event chips + mobile Google Calendar-style dots; clicking a day opens that date in `Calendar → Day`.
+- [x] Verify build & commit (`feat(step-3): ...`).
 
 ### Step 4 — Year Plans (Focus Board)
 - [ ] Year View with year switcher (e.g., 2026, 2027) and clean cards for yearly intentions/plans (**no checkboxes** — title, notes/description, reorderable).

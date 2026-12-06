@@ -1,8 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Repeat, Trash2, X } from 'lucide-react';
 import type { CreateTaskInput, UpdateTaskPatch } from '../../context/PlannerContext';
-import type { Task } from '../../types/planner';
+import type { RecurrenceFrequency, RecurrenceRule, Task } from '../../types/planner';
 import { addDays, formatDuration, minutesToTime, timeToMinutes } from '../../utils/date';
+
+const REPEAT_OPTIONS: { value: 'none' | RecurrenceFrequency; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekdays', label: 'Weekdays' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+];
 
 interface TaskEditModalProps {
   kind: 'todo' | 'event';
@@ -10,10 +18,12 @@ interface TaskEditModalProps {
   task?: Task;
   initialDate: string;
   initialStartTime?: string;
+  occurrenceDate?: string;
   todayKey: string;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onMovePriority?: (direction: 'up' | 'down') => void;
+  onSkipOccurrence?: (id: string, occurrenceDate: string) => Promise<void>;
   onClose: () => void;
   onCreate: (input: CreateTaskInput) => Promise<Task | null>;
   onUpdate: (id: string, patch: UpdateTaskPatch) => Promise<void>;
@@ -26,10 +36,12 @@ export function TaskEditModal({
   task,
   initialDate,
   initialStartTime = '09:00',
+  occurrenceDate,
   todayKey,
   canMoveUp = false,
   canMoveDown = false,
   onMovePriority,
+  onSkipOccurrence,
   onClose,
   onCreate,
   onUpdate,
@@ -47,6 +59,10 @@ export function TaskEditModal({
       : '';
   const [startTime, setStartTime] = useState<string>(initialStart);
   const [endTime, setEndTime] = useState<string>(initialEnd);
+  const [frequency, setFrequency] = useState<'none' | RecurrenceFrequency>(
+    task?.recurrence?.frequency ?? 'none',
+  );
+  const [endDate, setEndDate] = useState<string>(task?.recurrence?.endDate ?? '');
   const [isSaving, setIsSaving] = useState(false);
 
   const computedDurationMinutes =
@@ -55,6 +71,17 @@ export function TaskEditModal({
       : 0;
   const isTimeRangeInvalid =
     kind === 'event' && (!startTime || !endTime || computedDurationMinutes <= 0);
+  const isEndDateInvalid = frequency !== 'none' && Boolean(endDate) && endDate < date;
+
+  const nextRecurrence: RecurrenceRule | undefined =
+    frequency === 'none'
+      ? undefined
+      : {
+          frequency,
+          ...(endDate ? { endDate } : {}),
+        };
+
+  const isExistingRecurring = mode === 'edit' && Boolean(task?.recurrence);
 
   const handleStartTimeChange = (nextStart: string) => {
     if (nextStart && startTime && endTime) {
@@ -82,7 +109,7 @@ export function TaskEditModal({
     event.preventDefault();
     const trimmed = title.trim();
     if (!trimmed || isSaving) return;
-    if (isTimeRangeInvalid) return;
+    if (isTimeRangeInvalid || isEndDateInvalid) return;
 
     setIsSaving(true);
     try {
@@ -93,6 +120,7 @@ export function TaskEditModal({
           date,
           startTime: kind === 'event' ? startTime : undefined,
           durationMinutes: kind === 'event' ? computedDurationMinutes : undefined,
+          recurrence: nextRecurrence,
         });
       } else if (task) {
         await onUpdate(task.id, {
@@ -101,8 +129,20 @@ export function TaskEditModal({
           date,
           startTime: kind === 'event' ? startTime : undefined,
           durationMinutes: kind === 'event' ? computedDurationMinutes : undefined,
+          recurrence: nextRecurrence,
         });
       }
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSkipDay = async () => {
+    if (!task || !occurrenceDate || !onSkipOccurrence || isSaving) return;
+    setIsSaving(true);
+    try {
+      await onSkipOccurrence(task.id, occurrenceDate);
       onClose();
     } finally {
       setIsSaving(false);
@@ -228,7 +268,9 @@ export function TaskEditModal({
           )}
 
           <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-ink-secondary">Date</span>
+            <span className="block text-xs font-medium text-ink-secondary">
+              {frequency !== 'none' ? 'Start date' : 'Date'}
+            </span>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -262,6 +304,69 @@ export function TaskEditModal({
                 className="rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:border-accent"
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <span className="block text-xs font-medium text-ink-secondary">Repeat</span>
+            <div className="flex flex-wrap gap-1.5">
+              {REPEAT_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setFrequency(option.value)}
+                  className={`px-2.5 py-1 rounded-lg text-xs border transition-colors cursor-pointer ${
+                    frequency === option.value
+                      ? 'bg-accent-soft text-accent border-accent/30 font-medium'
+                      : 'bg-surface-subtle text-ink-secondary border-hairline hover:text-ink'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+
+            {frequency !== 'none' && (
+              <div className="pt-1 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="repeat-end-date" className="text-xs text-ink-secondary">
+                    End date <span className="text-ink-muted">(optional)</span>
+                  </label>
+                  {endDate && (
+                    <button
+                      type="button"
+                      onClick={() => setEndDate('')}
+                      className="text-[11px] font-medium text-accent hover:text-accent-hover cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="repeat-end-date"
+                  type="date"
+                  min={date}
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className={`rounded-lg border bg-canvas px-2.5 py-1.5 text-xs text-ink focus:outline-none ${
+                    isEndDateInvalid
+                      ? 'border-rose-500 focus:border-rose-500'
+                      : 'border-hairline focus:border-accent'
+                  }`}
+                />
+                {isEndDateInvalid && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400">
+                    End date cannot be before start date.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {isExistingRecurring && (
+              <p className="flex items-center gap-1.5 text-[11px] text-ink-muted pt-0.5">
+                <Repeat className="h-3 w-3 shrink-0" strokeWidth={1.85} />
+                <span>Changes apply to all occurrences.</span>
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -304,8 +409,8 @@ export function TaskEditModal({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3 pt-3 border-t border-hairline">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-hairline">
+            <div className="flex items-center gap-1">
               {mode === 'edit' && task && (
                 <button
                   type="button"
@@ -314,12 +419,23 @@ export function TaskEditModal({
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete</span>
+                  <span>{isExistingRecurring ? 'Delete series' : 'Delete'}</span>
+                </button>
+              )}
+
+              {isExistingRecurring && occurrenceDate && onSkipOccurrence && (
+                <button
+                  type="button"
+                  onClick={() => void handleSkipDay()}
+                  disabled={isSaving}
+                  className="px-3 py-2 rounded-xl text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                >
+                  Skip this day
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
                 onClick={onClose}
@@ -329,7 +445,7 @@ export function TaskEditModal({
               </button>
               <button
                 type="submit"
-                disabled={!title.trim() || isTimeRangeInvalid || isSaving}
+                disabled={!title.trim() || isTimeRangeInvalid || isEndDateInvalid || isSaving}
                 className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
               >
                 {mode === 'create' ? 'Add' : 'Save'}

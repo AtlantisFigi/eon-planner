@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createDefaultPlannerData, localStorageProvider, type StorageProvider } from '../storage';
-import type { DailyNote, PlannerData, Preferences, Task } from '../types/planner';
+import type { DailyNote, PlannerData, Preferences, RecurrenceRule, Task } from '../types/planner';
 import { createId, getTodayKey } from '../utils/date';
 
 export interface CreateTaskInput {
@@ -17,10 +17,22 @@ export interface CreateTaskInput {
   notes?: string;
   startTime?: string;
   durationMinutes?: number;
+  recurrence?: RecurrenceRule;
 }
 
 export type UpdateTaskPatch = Partial<
-  Pick<Task, 'title' | 'notes' | 'date' | 'completed' | 'order' | 'startTime' | 'durationMinutes'>
+  Pick<
+    Task,
+    | 'title'
+    | 'notes'
+    | 'date'
+    | 'completed'
+    | 'order'
+    | 'startTime'
+    | 'durationMinutes'
+    | 'recurrence'
+    | 'excludedDates'
+  >
 >;
 
 interface PlannerContextValue {
@@ -34,7 +46,9 @@ interface PlannerContextValue {
   toggleTimeline: () => Promise<void>;
   addTask: (input: CreateTaskInput) => Promise<Task | null>;
   updateTask: (id: string, patch: UpdateTaskPatch) => Promise<void>;
-  toggleTaskCompleted: (id: string) => Promise<void>;
+  toggleTaskCompleted: (id: string, occurrenceDate?: string) => Promise<void>;
+  skipTaskOccurrence: (id: string, occurrenceDate: string) => Promise<void>;
+  moveTaskToDate: (id: string, targetDate: string) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
   reorderTasks: (date: string, orderedTaskIds: string[]) => Promise<void>;
   rolloverTasksToDate: (taskIds: string[], targetDate: string) => Promise<void>;
@@ -61,8 +75,11 @@ function cleanOptionalTaskFields(task: Task): Task {
   if (task.notes !== undefined && task.notes.trim() !== '') {
     cleaned.notes = task.notes;
   }
-  if (task.completedDates !== undefined) {
+  if (task.completedDates !== undefined && task.completedDates.length > 0) {
     cleaned.completedDates = task.completedDates;
+  }
+  if (task.excludedDates !== undefined && task.excludedDates.length > 0) {
+    cleaned.excludedDates = task.excludedDates;
   }
   if (typeof task.order === 'number') {
     cleaned.order = task.order;
@@ -72,7 +89,13 @@ function cleanOptionalTaskFields(task: Task): Task {
     cleaned.durationMinutes = task.durationMinutes ?? 60;
   }
   if (task.recurrence !== undefined) {
-    cleaned.recurrence = task.recurrence;
+    cleaned.recurrence = {
+      frequency: task.recurrence.frequency,
+      ...(typeof task.recurrence.interval === 'number'
+        ? { interval: task.recurrence.interval }
+        : {}),
+      ...(task.recurrence.endDate ? { endDate: task.recurrence.endDate } : {}),
+    };
   }
 
   return cleaned;
@@ -183,6 +206,7 @@ export function PlannerProvider({
         order: nextOrder,
         startTime: input.startTime || undefined,
         durationMinutes: input.startTime ? (input.durationMinutes ?? 60) : undefined,
+        recurrence: input.recurrence,
         createdAt: now,
         updatedAt: now,
       });
@@ -197,12 +221,14 @@ export function PlannerProvider({
   const updateTask = useCallback(
     async (id: string, patch: UpdateTaskPatch) => {
       const now = new Date().toISOString();
+      const clearingRecurrence = 'recurrence' in patch && !patch.recurrence;
       const nextTasks = dataRef.current.tasks.map((task) => {
         if (task.id !== id) return task;
         const nextTitle = patch.title !== undefined ? patch.title.trim() || task.title : task.title;
         return cleanOptionalTaskFields({
           ...task,
           ...patch,
+          ...(clearingRecurrence ? { excludedDates: undefined } : {}),
           title: nextTitle,
           updatedAt: now,
         });
@@ -213,17 +239,70 @@ export function PlannerProvider({
   );
 
   const toggleTaskCompleted = useCallback(
-    async (id: string) => {
+    async (id: string, occurrenceDate?: string) => {
       const now = new Date().toISOString();
-      const nextTasks = dataRef.current.tasks.map((task) =>
-        task.id === id
-          ? {
-              ...task,
-              completed: !task.completed,
-              updatedAt: now,
-            }
-          : task,
-      );
+      const nextTasks = dataRef.current.tasks.map((task) => {
+        if (task.id !== id) return task;
+        if (task.recurrence && occurrenceDate) {
+          const existing = task.completedDates ?? [];
+          const hasDate = existing.includes(occurrenceDate);
+          const nextCompletedDates = hasDate
+            ? existing.filter((d) => d !== occurrenceDate)
+            : [...existing, occurrenceDate].sort();
+          return cleanOptionalTaskFields({
+            ...task,
+            completedDates: nextCompletedDates,
+            updatedAt: now,
+          });
+        }
+        return {
+          ...task,
+          completed: !task.completed,
+          updatedAt: now,
+        };
+      });
+      await commitTasks(nextTasks);
+    },
+    [commitTasks],
+  );
+
+  const skipTaskOccurrence = useCallback(
+    async (id: string, occurrenceDate: string) => {
+      const now = new Date().toISOString();
+      const nextTasks = dataRef.current.tasks.map((task) => {
+        if (task.id !== id) return task;
+        const existing = task.excludedDates ?? [];
+        if (existing.includes(occurrenceDate)) return task;
+        return cleanOptionalTaskFields({
+          ...task,
+          excludedDates: [...existing, occurrenceDate].sort(),
+          updatedAt: now,
+        });
+      });
+      await commitTasks(nextTasks);
+    },
+    [commitTasks],
+  );
+
+  const moveTaskToDate = useCallback(
+    async (id: string, targetDate: string) => {
+      const source = dataRef.current.tasks.find((task) => task.id === id);
+      if (!source || source.date === targetDate || source.recurrence) return;
+
+      const now = new Date().toISOString();
+      const nextOrder = source.startTime
+        ? undefined
+        : getNextTodoOrder(dataRef.current.tasks, targetDate);
+
+      const nextTasks = dataRef.current.tasks.map((task) => {
+        if (task.id !== id) return task;
+        return cleanOptionalTaskFields({
+          ...task,
+          date: targetDate,
+          order: nextOrder,
+          updatedAt: now,
+        });
+      });
       await commitTasks(nextTasks);
     },
     [commitTasks],
@@ -238,11 +317,11 @@ export function PlannerProvider({
   );
 
   const reorderTasks = useCallback(
-    async (date: string, orderedTaskIds: string[]) => {
+    async (_date: string, orderedTaskIds: string[]) => {
       const orderMap = new Map(orderedTaskIds.map((id, index) => [id, index]));
       const now = new Date().toISOString();
       const nextTasks = dataRef.current.tasks.map((task) => {
-        if (task.date !== date || task.startTime) return task;
+        if (task.startTime) return task;
         const nextOrder = orderMap.get(task.id);
         if (nextOrder === undefined || task.order === nextOrder) {
           return task;
@@ -318,6 +397,8 @@ export function PlannerProvider({
         addTask,
         updateTask,
         toggleTaskCompleted,
+        skipTaskOccurrence,
+        moveTaskToDate,
         deleteTask,
         reorderTasks,
         rolloverTasksToDate,

@@ -9,31 +9,7 @@ interface PlaceholderCopy {
   stepLabel: string;
 }
 
-const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'today' | 'settings'>, PlaceholderCopy> = {
-  week: {
-    subtitle: 'Seven-day overview',
-    heading: 'Plan your week gently',
-    description:
-      'See tasks, timed events, and recurring items across all seven days with effortless rescheduling.',
-    highlights: [
-      '7-day layout aligned to your preferred week start day',
-      'Recurring tasks with independent per-day completion',
-      'Move tasks smoothly between days',
-    ],
-    stepLabel: 'Coming in Step 3',
-  },
-  month: {
-    subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-    heading: 'Monthly rhythm at a glance',
-    description:
-      'A clean calendar grid with subtle day indicators. Click any day to open it directly in Today view.',
-    highlights: [
-      'Uncluttered grid with subtle task and event indicators',
-      'Quick month navigation',
-      'Direct jump into any day’s plan',
-    ],
-    stepLabel: 'Coming in Step 3',
-  },
+const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'tasks' | 'calendar' | 'settings'>, PlaceholderCopy> = {
   year: {
     subtitle: `Intentions & focus · ${new Date().getFullYear()}`,
     heading: 'Annual themes without checkboxes',
@@ -61,7 +37,7 @@ const PLACEHOLDER_COPY: Record<Exclude<NavTab, 'today' | 'settings'>, Placeholde
 };
 
 interface PlaceholderViewProps {
-  tab: Exclude<NavTab, 'today' | 'settings'>;
+  tab: Exclude<NavTab, 'tasks' | 'calendar' | 'settings'>;
 }
 
 export function PlaceholderView({ tab }: PlaceholderViewProps) {

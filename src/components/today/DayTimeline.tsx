@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { Repeat } from 'lucide-react';
 import type { Task } from '../../types/planner';
 import { formatHourLabel, formatTimeRange, minutesToTime } from '../../utils/date';
 import {
@@ -202,9 +203,18 @@ export function DayTimeline({
                 }}
                 className="absolute z-10 rounded-lg border border-hairline border-l-2 border-l-accent/75 bg-surface px-2.5 py-1.5 shadow-2xs overflow-hidden cursor-pointer hover:bg-surface-subtle transition-colors"
               >
-                <p className="text-xs font-medium text-ink leading-tight truncate">
-                  {task.title}
-                </p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <p className="text-xs font-medium text-ink leading-tight truncate">
+                    {task.title}
+                  </p>
+                  {task.recurrence && (
+                    <Repeat
+                      className="h-3 w-3 shrink-0 text-ink-muted"
+                      strokeWidth={1.85}
+                      aria-label="Recurring event"
+                    />
+                  )}
+                </div>
                 {!isCompact && task.startTime && (
                   <p className="mt-0.5 text-[11px] text-ink-muted truncate tabular-nums">
                     {formatTimeRange(

@@ -1,10 +1,9 @@
 import {
   CalendarDays,
-  CalendarRange,
   Compass,
+  ListTodo,
   Settings,
   StickyNote,
-  Sun,
   type LucideIcon,
 } from 'lucide-react';
 import type { NavTab } from '../../types/planner';
@@ -16,9 +15,8 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'today', label: 'Today', icon: Sun },
-  { id: 'week', label: 'Week', icon: CalendarRange },
-  { id: 'month', label: 'Month', icon: CalendarDays },
+  { id: 'tasks', label: 'Tasks', icon: ListTodo },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'year', label: 'Year', icon: Compass },
   { id: 'notes', label: 'Notes', icon: StickyNote },
   { id: 'settings', label: 'Settings', icon: Settings },

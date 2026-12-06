@@ -1,4 +1,4 @@
-export type NavTab = 'today' | 'week' | 'month' | 'year' | 'notes' | 'settings';
+export type NavTab = 'tasks' | 'calendar' | 'year' | 'notes' | 'settings';
 
 export type RecurrenceFrequency = 'daily' | 'weekdays' | 'weekly' | 'monthly';
 
@@ -15,6 +15,7 @@ export interface Task {
   date: string;
   completed: boolean;
   completedDates?: string[];
+  excludedDates?: string[];
   order?: number;
   startTime?: string;
   durationMinutes?: number;

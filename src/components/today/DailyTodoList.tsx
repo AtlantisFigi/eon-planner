@@ -1,6 +1,7 @@
 import { useState, type DragEvent, type FormEvent } from 'react';
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Check, Plus, Repeat, Trash2 } from 'lucide-react';
 import type { Task } from '../../types/planner';
+import { isTaskCompletedOnDate, sortPriorityTasks } from '../../utils/recurrence';
 
 const DRAG_DATA_KEY = 'application/x-eon-todo-reorder';
 
@@ -13,15 +14,6 @@ interface DailyTodoListProps {
   onDeleteTask: (taskId: string) => Promise<void>;
   onReorderTasks: (orderedTaskIds: string[]) => Promise<void>;
   onEditTask: (task: Task) => void;
-}
-
-function sortPriorityTasks(tasks: Task[]): Task[] {
-  return [...tasks].sort((a, b) => {
-    const orderA = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
-    const orderB = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
-    if (orderA !== orderB) return orderA - orderB;
-    return a.createdAt.localeCompare(b.createdAt);
-  });
 }
 
 export function DailyTodoList({
@@ -102,6 +94,7 @@ export function DailyTodoList({
       {orderedTasks.length > 0 && (
         <ul className="divide-y divide-hairline/40">
           {orderedTasks.map((task) => {
+            const isCompleted = isTaskCompletedOnDate(task, selectedDate);
             const isDragging = draggedId === task.id;
             const showTopLine = dropIndicator?.id === task.id && dropIndicator.edge === 'top';
             const showBottomLine =
@@ -136,12 +129,12 @@ export function DailyTodoList({
                   type="button"
                   onClick={() => void onToggleCompleted(task.id)}
                   aria-label={
-                    task.completed
+                    isCompleted
                       ? `Mark "${task.title}" as incomplete`
                       : `Mark "${task.title}" as completed`
                   }
                   className={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
-                    task.completed
+                    isCompleted
                       ? 'bg-ink-muted/25 border-ink-muted/20 text-ink-muted'
                       : 'border-hairline-strong text-transparent hover:border-accent'
                   }`}
@@ -154,17 +147,26 @@ export function DailyTodoList({
                   onClick={() => onEditTask(task)}
                   className="flex-1 min-w-0 text-left cursor-pointer"
                 >
-                  <span
-                    className={`block text-[15px] leading-snug break-words transition-colors ${
-                      task.completed ? 'line-through text-ink-muted' : 'text-ink'
-                    }`}
-                  >
-                    {task.title}
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className={`block text-[15px] leading-snug break-words transition-colors ${
+                        isCompleted ? 'line-through text-ink-muted' : 'text-ink'
+                      }`}
+                    >
+                      {task.title}
+                    </span>
+                    {task.recurrence && (
+                      <Repeat
+                        className="h-3 w-3 shrink-0 text-ink-muted"
+                        strokeWidth={1.85}
+                        aria-label="Recurring task"
+                      />
+                    )}
                   </span>
                   {task.notes && (
                     <span
                       className={`mt-0.5 block text-xs line-clamp-1 ${
-                        task.completed ? 'text-ink-muted/70' : 'text-ink-muted'
+                        isCompleted ? 'text-ink-muted/70' : 'text-ink-muted'
                       }`}
                     >
                       {task.notes}

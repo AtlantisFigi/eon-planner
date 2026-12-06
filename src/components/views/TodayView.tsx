@@ -88,6 +88,7 @@ export function TodayView() {
       <TodayHeader
         selectedDate={selectedDate}
         todayKey={todayKey}
+        weekStartsOnMonday={data.preferences.weekStartsOnMonday}
         showTimeline={showTimeline}
         onSelectDate={setSelectedDate}
         onToggleTimeline={toggleTimeline}

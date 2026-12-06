@@ -23,26 +23,27 @@ export function addDays(dateKey: string, delta: number): string {
   return toDateKey(date);
 }
 
-export function formatFullDate(dateKey: string): string {
-  return parseDateKey(dateKey).toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
 export function formatDayHeading(dateKey: string, todayKey: string): string {
   if (dateKey === todayKey) return 'Today';
   if (dateKey === addDays(todayKey, 1)) return 'Tomorrow';
   if (dateKey === addDays(todayKey, -1)) return 'Yesterday';
 
+  return parseDateKey(dateKey).toLocaleDateString('en-US', {
+    weekday: 'long',
+  });
+}
+
+export function formatHeaderSubDate(dateKey: string, todayKey: string): string {
   const target = parseDateKey(dateKey);
   const today = parseDateKey(todayKey);
   const includeYear = target.getFullYear() !== today.getFullYear();
+  const isRelativeDay =
+    dateKey === todayKey ||
+    dateKey === addDays(todayKey, 1) ||
+    dateKey === addDays(todayKey, -1);
 
   return target.toLocaleDateString('en-US', {
-    weekday: 'short',
+    ...(isRelativeDay ? { weekday: 'short' } : {}),
     month: 'short',
     day: 'numeric',
     ...(includeYear ? { year: 'numeric' } : {}),
@@ -61,17 +62,49 @@ export function formatShortDate(dateKey: string, referenceYear?: number): string
   });
 }
 
-export function formatCompactHeaderDate(dateKey: string, referenceYear?: number): string {
-  const target = parseDateKey(dateKey);
-  const refYear = referenceYear ?? new Date().getFullYear();
-  const includeYear = target.getFullYear() !== refYear;
-
-  return target.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    ...(includeYear ? { year: 'numeric' } : {}),
+export function formatMonthYear(year: number, monthIndex: number): string {
+  return new Date(year, monthIndex, 1).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
   });
+}
+
+export interface CalendarDayCell {
+  dateKey: string;
+  dayNumber: number;
+  inCurrentMonth: boolean;
+}
+
+export function getMonthCalendarDays(
+  year: number,
+  monthIndex: number,
+  weekStartsOnMonday: boolean,
+): CalendarDayCell[] {
+  const firstOfMonth = new Date(year, monthIndex, 1);
+  const lastOfMonth = new Date(year, monthIndex + 1, 0);
+
+  const firstWeekday = firstOfMonth.getDay(); // 0 = Sun .. 6 = Sat
+  const leadingDays = weekStartsOnMonday ? (firstWeekday + 6) % 7 : firstWeekday;
+  const totalDaysInMonth = lastOfMonth.getDate();
+  const totalCells = Math.ceil((leadingDays + totalDaysInMonth) / 7) * 7;
+
+  const gridStart = new Date(year, monthIndex, 1 - leadingDays);
+  const cells: CalendarDayCell[] = [];
+
+  for (let i = 0; i < totalCells; i += 1) {
+    const cellDate = new Date(
+      gridStart.getFullYear(),
+      gridStart.getMonth(),
+      gridStart.getDate() + i,
+    );
+    cells.push({
+      dateKey: toDateKey(cellDate),
+      dayNumber: cellDate.getDate(),
+      inCurrentMonth: cellDate.getMonth() === monthIndex && cellDate.getFullYear() === year,
+    });
+  }
+
+  return cells;
 }
 
 export function timeToMinutes(hhmm: string): number {
@@ -96,8 +129,7 @@ export function formatHourLabel(hour: number): string {
 export function formatTimeRange(startTime: string, durationMinutes = 60): string {
   const startMinutes = timeToMinutes(startTime);
   const endMinutes = Math.min(1440, startMinutes + Math.max(15, durationMinutes));
-  const endTime =
-    endMinutes >= 1440 ? '24:00' : minutesToTime(endMinutes);
+  const endTime = endMinutes >= 1440 ? '24:00' : minutesToTime(endMinutes);
   return `${startTime} – ${endTime}`;
 }
 

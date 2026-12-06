@@ -12,12 +12,14 @@ import type {
   DailyNote,
   KeepNote,
   NavTab,
+  PlannerBackup,
   PlannerData,
   Preferences,
   RecurrenceRule,
   Task,
   YearPlan,
 } from '../types/planner';
+import { mergePlannerData, syncDailyAndKeepNotes } from '../utils/backup';
 import { createId, getTodayKey } from '../utils/date';
 
 export interface CreateTaskInput {
@@ -81,6 +83,8 @@ interface PlannerContextValue {
     patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>,
   ) => Promise<void>;
   deleteNote: (id: string) => Promise<void>;
+  exportBackup: () => Promise<PlannerBackup>;
+  importBackup: (incoming: PlannerData, mode: 'merge' | 'replace') => Promise<PlannerData>;
 }
 
 const PlannerContext = createContext<PlannerContextValue | null>(null);
@@ -699,6 +703,28 @@ export function PlannerProvider({
     [commitNotes, storage],
   );
 
+  const exportBackup = useCallback(async (): Promise<PlannerBackup> => {
+    return storage.exportBackup();
+  }, [storage]);
+
+  const importBackup = useCallback(
+    async (incoming: PlannerData, mode: 'merge' | 'replace'): Promise<PlannerData> => {
+      const nextData =
+        mode === 'merge'
+          ? mergePlannerData(dataRef.current, incoming)
+          : syncDailyAndKeepNotes(incoming);
+
+      await storage.replaceAll(nextData);
+      dataRef.current = nextData;
+      setData(nextData);
+      setActiveNoteId((prev) =>
+        prev && nextData.keepNotes.some((note) => note.id === prev) ? prev : null,
+      );
+      return nextData;
+    },
+    [storage],
+  );
+
   return (
     <PlannerContext.Provider
       value={{
@@ -732,6 +758,8 @@ export function PlannerProvider({
         addNote,
         updateNote,
         deleteNote,
+        exportBackup,
+        importBackup,
       }}
     >
       {children}

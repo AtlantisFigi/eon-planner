@@ -134,9 +134,9 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Verify build & commit (`feat(step-5): ...`).
 
 ### Step 6 — Data Export & Import (JSON Backup)
-- [ ] Export Data in Settings: download `planner-backup-YYYY-MM-DD.json` with full `schemaVersion: 1` payload.
-- [ ] Import Data in Settings: validate JSON schema, display summary counts (tasks, year plans, daily notes, keep notes), and offer **Merge** or **Replace** (with confirmation dialog).
-- [ ] Verify round-trip export → import & commit (`feat(step-6): ...`).
+- [x] Export Data in Settings: download `planner-backup-YYYY-MM-DD.json` with full `schemaVersion: 1` payload.
+- [x] Import Data in Settings: validate JSON schema, display summary counts (tasks, year plans, daily notes, keep notes), and offer **Merge** or **Replace** (with confirmation dialog).
+- [x] Verify round-trip export → import & commit (`feat(step-6): ...`).
 
 ### Step 7 — Free Firebase Sync, Mobile PWA & Hosting
 - [ ] Configure Firebase SDK (`Auth` with Google Sign-In, `Firestore` with offline persistence) via `.env.local` (kept out of git) and add `FirebaseStorageProvider` + optional initial upload from local data.

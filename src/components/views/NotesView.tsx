@@ -7,7 +7,6 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
-  CircleDot,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -411,7 +410,6 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   const [searchQuery, setSearchQuery] = useState('');
   const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
   const [viewMode, setViewMode] = useState<NotesViewMode>('list');
-  const [showOrphans, setShowOrphans] = useState(true);
   const [newlyCreatedId, setNewlyCreatedId] = useState<string | null>(null);
   const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedNoteSnapshot | null>(null);
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
@@ -507,9 +505,9 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   const noteGraph = useMemo(
     () =>
       viewMode === 'graph'
-        ? buildNoteGraph(filterScopedNotes, data.keepNotes, { showOrphans })
+        ? buildNoteGraph(filterScopedNotes, data.keepNotes)
         : null,
-    [viewMode, filterScopedNotes, data.keepNotes, showOrphans],
+    [viewMode, filterScopedNotes, data.keepNotes],
   );
 
   const expandFolderWithAncestors = (folderPath: string) => {
@@ -1135,66 +1133,39 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
               </div>
 
               {viewMode === 'graph' && noteGraph && (
-                <>
-                  {noteGraph.orphanCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowOrphans((prev) => !prev)}
-                      aria-pressed={!showOrphans}
-                      title={
-                        showOrphans
-                          ? 'Hide unlinked notes'
-                          : `Show ${noteGraph.orphanCount} unlinked notes`
-                      }
-                      className={`inline-flex h-9 items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
-                        showOrphans
-                          ? 'border-hairline bg-surface text-ink-secondary hover:text-ink hover:bg-surface-subtle'
-                          : 'border-accent/30 bg-accent-soft/80 text-accent'
-                      }`}
-                    >
-                      <CircleDot className="h-3.5 w-3.5" strokeWidth={1.85} />
-                      <span>
-                        {showOrphans
-                          ? 'Hide unlinked'
-                          : `Unlinked (${noteGraph.orphanCount})`}
-                      </span>
-                    </button>
-                  )}
-
-                  <div
-                    role="group"
-                    aria-label="Graph zoom controls"
-                    className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-hairline bg-surface p-1"
+                <div
+                  role="group"
+                  aria-label="Graph zoom controls"
+                  className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-hairline bg-surface p-1"
+                >
+                  <button
+                    type="button"
+                    onClick={() => graphRef.current?.zoomIn()}
+                    aria-label="Zoom in"
+                    title="Zoom in"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
                   >
-                    <button
-                      type="button"
-                      onClick={() => graphRef.current?.zoomIn()}
-                      aria-label="Zoom in"
-                      title="Zoom in"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => graphRef.current?.zoomOut()}
-                      aria-label="Zoom out"
-                      title="Zoom out"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-                    >
-                      <Minus className="h-3.5 w-3.5" strokeWidth={2} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => graphRef.current?.fitToView()}
-                      aria-label="Fit graph to view"
-                      title="Fit to view (or double-click canvas)"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-                    >
-                      <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.85} />
-                    </button>
-                  </div>
-                </>
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => graphRef.current?.zoomOut()}
+                    aria-label="Zoom out"
+                    title="Zoom out"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                  >
+                    <Minus className="h-3.5 w-3.5" strokeWidth={2} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => graphRef.current?.fitToView()}
+                    aria-label="Fit graph to view"
+                    title="Fit to view (or double-click canvas)"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -1207,8 +1178,6 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
             ref={graphRef}
             graph={noteGraph}
             totalNotesCount={data.keepNotes.length}
-            showOrphans={showOrphans}
-            onShowOrphans={() => setShowOrphans(true)}
             searchQuery={searchQuery}
             onCreateNote={() => void handleCreateNote()}
             theme={data.preferences.theme}

@@ -37,8 +37,6 @@ export interface NotesGraphViewHandle {
 interface NotesGraphViewProps {
   graph: NoteGraphData;
   totalNotesCount: number;
-  showOrphans: boolean;
-  onShowOrphans: () => void;
   searchQuery: string;
   onCreateNote: () => void;
   theme: ThemeMode;
@@ -100,16 +98,7 @@ function truncateLabel(text: string, maxLen = 28): string {
 
 export const NotesGraphView = forwardRef<NotesGraphViewHandle, NotesGraphViewProps>(
   function NotesGraphView(
-    {
-      graph,
-      totalNotesCount,
-      showOrphans,
-      onShowOrphans,
-      searchQuery,
-      onCreateNote,
-      theme,
-      onOpenNote,
-    },
+    { graph, totalNotesCount, searchQuery, onCreateNote, theme, onOpenNote },
     ref,
   ) {
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -874,11 +863,9 @@ export const NotesGraphView = forwardRef<NotesGraphViewHandle, NotesGraphViewPro
             <p className="text-sm text-ink-secondary max-w-xs">
               {totalNotesCount === 0
                 ? 'No notes yet. Create a note and link it with @Title to grow your graph.'
-                : !showOrphans && graph.orphanCount > 0
-                  ? 'No linked notes yet. Link notes by typing @Title inside any note.'
-                  : 'No notes to display in this filter.'}
+                : 'No notes to display in this filter.'}
             </p>
-            {totalNotesCount === 0 ? (
+            {totalNotesCount === 0 && (
               <button
                 type="button"
                 onClick={onCreateNote}
@@ -887,15 +874,7 @@ export const NotesGraphView = forwardRef<NotesGraphViewHandle, NotesGraphViewPro
                 <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 <span>New note</span>
               </button>
-            ) : !showOrphans && graph.orphanCount > 0 ? (
-              <button
-                type="button"
-                onClick={onShowOrphans}
-                className="pointer-events-auto px-3 py-1.5 rounded-xl text-xs font-medium bg-accent-soft text-accent hover:bg-accent-soft/80 transition-colors cursor-pointer"
-              >
-                Show {graph.orphanCount} unlinked {graph.orphanCount === 1 ? 'note' : 'notes'}
-              </button>
-            ) : null}
+            )}
           </div>
         )}
 

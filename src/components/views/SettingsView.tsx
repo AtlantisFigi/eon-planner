@@ -654,20 +654,36 @@ export function SettingsView() {
           )}
         </section>
 
-        <section className="py-5 space-y-4">
+        <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 space-y-4">
           <div className="space-y-1">
-            <h2 className="text-sm font-medium text-ink">Obsidian Vault</h2>
-            <p className="text-xs text-ink-secondary max-w-xl leading-relaxed">
-              Import an Obsidian folder, <code className="text-[11px]">.zip</code> vault, or{' '}
-              <code className="text-[11px]">.md</code> files with folders preserved.{' '}
-              <code className="text-[11px]">[[Wikilinks]]</code> convert automatically to{' '}
-              <code className="text-[11px]">@mentions</code>,{' '}
-              <code className="text-[11px]">YYYY-MM-DD.md</code> maps to Daily Notes, and YAML
-              frontmatter is preserved invisibly for lossless export back to Obsidian.
+            <h2 className="text-base font-medium text-ink">Obsidian Vault</h2>
+            <p className="text-sm text-ink-secondary leading-relaxed">
+              Import an Obsidian folder, <code className="text-xs">.zip</code> vault, or{' '}
+              <code className="text-xs">.md</code> files with folders preserved, or export your
+              notes as an Obsidian-ready <code className="text-xs">.zip</code> archive.{' '}
+              <code className="text-xs">[[Wikilinks]]</code> convert automatically to{' '}
+              <code className="text-xs">@mentions</code>,{' '}
+              <code className="text-xs">YYYY-MM-DD.md</code> maps to Daily Notes, and YAML
+              frontmatter is preserved invisibly.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handleExportObsidian()}
+              disabled={
+                isParsingObsidian ||
+                isImportingObsidian ||
+                isExportingObsidian ||
+                data.keepNotes.length === 0
+              }
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <Download className="h-4 w-4" strokeWidth={1.85} />
+              <span>{isExportingObsidian ? 'Exporting...' : 'Export Obsidian .zip'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -692,21 +708,6 @@ export function SettingsView() {
             >
               <FileUp className="h-4 w-4 text-accent" strokeWidth={1.85} />
               <span>Import .zip / .md</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void handleExportObsidian()}
-              disabled={
-                isParsingObsidian ||
-                isImportingObsidian ||
-                isExportingObsidian ||
-                data.keepNotes.length === 0
-              }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              <Download className="h-4 w-4" strokeWidth={1.85} />
-              <span>{isExportingObsidian ? 'Exporting...' : 'Export Obsidian .zip'}</span>
             </button>
 
             <input

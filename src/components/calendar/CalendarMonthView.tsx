@@ -17,6 +17,10 @@ interface CalendarMonthViewProps {
 const MONDAY_FIRST_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const SUNDAY_FIRST_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+function formatCompactChipTime(startTime: string): string {
+  return startTime.startsWith('0') ? startTime.slice(1) : startTime;
+}
+
 export function CalendarMonthView({
   year,
   monthIndex,
@@ -66,7 +70,7 @@ export function CalendarMonthView({
             <div
               key={cell.dateKey}
               onClick={() => onSelectDay(cell.dateKey)}
-              className={`min-h-[112px] p-2 flex flex-col gap-1 text-left transition-colors cursor-pointer ${
+              className={`min-h-[96px] xl:min-h-[104px] p-1.5 flex flex-col gap-1 text-left transition-colors cursor-pointer ${
                 cell.inCurrentMonth
                   ? 'bg-surface hover:bg-surface-subtle/60'
                   : 'bg-canvas/75 hover:bg-surface-subtle/40'
@@ -101,11 +105,12 @@ export function CalendarMonthView({
                       e.stopPropagation();
                       onEditEvent(event, cell.dateKey);
                     }}
-                    className="w-full flex items-center gap-1 rounded-md border border-hairline/80 border-l-2 border-l-accent/75 bg-canvas/85 hover:bg-accent-soft/45 px-1.5 py-0.5 text-left transition-colors cursor-pointer"
+                    title={event.startTime ? `${event.startTime} · ${event.title}` : event.title}
+                    className="w-full flex items-center gap-1 rounded-md border border-hairline/80 border-l-2 border-l-accent/75 bg-canvas/85 hover:bg-accent-soft/45 px-1 py-0.5 text-left transition-colors cursor-pointer"
                   >
                     {event.startTime && (
                       <span className="text-[10px] tabular-nums text-ink-muted shrink-0">
-                        {event.startTime}
+                        {formatCompactChipTime(event.startTime)}
                       </span>
                     )}
                     <span className="text-[11px] font-medium text-ink truncate flex-1 min-w-0">

@@ -234,7 +234,7 @@ export function CalendarView() {
                 startTime: getDefaultEventStartTime(selectedDate, todayKey),
               })
             }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
+            className="ml-auto sm:ml-0 inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />
             <span>Add event</span>

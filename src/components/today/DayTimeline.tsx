@@ -245,6 +245,10 @@ export function DayTimeline({
             const isCompact = blockHeight < 44;
             const isDragging = dragPreview?.taskId === task.id;
 
+            const timeRangeLabel = task.startTime
+              ? formatTimeRange(task.startTime, task.durationMinutes ?? DEFAULT_DURATION_MINUTES)
+              : '';
+
             return (
               <div
                 key={task.id}
@@ -253,11 +257,12 @@ export function DayTimeline({
                   if (shouldSuppressClick()) return;
                   onEditEvent(task);
                 }}
+                title={timeRangeLabel ? `${task.title} · ${timeRangeLabel}` : task.title}
                 style={{
                   top: `${top + 1}px`,
                   height: `${blockHeight - 2}px`,
-                  left: `calc(${(column / totalColumns) * 100}% + 2px)`,
-                  width: `calc(${(1 / totalColumns) * 100}% - 4px)`,
+                  left: `calc((100% - 14px) * ${column / totalColumns} + 2px)`,
+                  width: `calc((100% - 14px) * ${1 / totalColumns} - 4px)`,
                   WebkitTouchCallout: 'none',
                 }}
                 className={`absolute z-10 rounded-lg border border-hairline border-l-2 border-l-accent/75 bg-surface px-2.5 py-1.5 shadow-2xs overflow-hidden select-none cursor-pointer hover:bg-surface-subtle transition-colors ${
@@ -276,12 +281,9 @@ export function DayTimeline({
                     />
                   )}
                 </div>
-                {!isCompact && task.startTime && (
+                {!isCompact && timeRangeLabel && (
                   <p className="mt-0.5 text-[11px] text-ink-muted truncate tabular-nums">
-                    {formatTimeRange(
-                      task.startTime,
-                      task.durationMinutes ?? DEFAULT_DURATION_MINUTES,
-                    )}
+                    {timeRangeLabel}
                   </p>
                 )}
               </div>

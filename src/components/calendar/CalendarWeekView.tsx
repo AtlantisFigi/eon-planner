@@ -357,6 +357,18 @@ export function CalendarWeekView({
                   const blockHeight = Math.max(24, duration);
                   const top = startMinutes - startHour * 60;
                   const isCompact = blockHeight < 42;
+                  const titleClampClass =
+                    blockHeight >= 80
+                      ? 'line-clamp-3 break-words'
+                      : blockHeight >= 52
+                        ? 'line-clamp-2 break-words'
+                        : 'truncate';
+                  const timeRangeLabel = task.startTime
+                    ? formatTimeRange(
+                        task.startTime,
+                        task.durationMinutes ?? DEFAULT_DURATION_MINUTES,
+                      )
+                    : '';
                   const isDragging =
                     dragPreview?.taskId === task.id && dragPreview.sourceDateKey === dateKey;
 
@@ -368,6 +380,7 @@ export function CalendarWeekView({
                         if (shouldSuppressClick()) return;
                         onEditEvent(task, dateKey);
                       }}
+                      title={timeRangeLabel ? `${task.title} · ${timeRangeLabel}` : task.title}
                       style={{
                         top: `${top + 1}px`,
                         height: `${blockHeight - 2}px`,
@@ -375,17 +388,17 @@ export function CalendarWeekView({
                         width: `calc(${(1 / totalColumns) * 100}% - 4px)`,
                         WebkitTouchCallout: 'none',
                       }}
-                      className={`absolute z-10 rounded-lg border border-hairline border-l-2 border-l-accent/75 bg-surface px-2 py-1 shadow-2xs overflow-hidden select-none cursor-pointer hover:bg-surface-subtle transition-colors ${
+                      className={`absolute z-10 rounded-lg border border-hairline border-l-2 border-l-accent/75 bg-surface px-1.5 py-1 shadow-2xs overflow-hidden select-none cursor-pointer hover:bg-surface-subtle transition-colors ${
                         isDragging ? 'opacity-40' : ''
                       }`}
                     >
-                      <div className="flex items-center gap-1 min-w-0">
-                        <p className="text-[11px] font-medium text-ink leading-tight truncate">
+                      <div className="flex items-start gap-1 min-w-0">
+                        <p className={`text-[11px] font-medium text-ink leading-tight ${titleClampClass}`}>
                           {task.title}
                         </p>
                         {task.recurrence && (
                           <Repeat
-                            className="h-2.5 w-2.5 shrink-0 text-ink-muted"
+                            className="mt-0.5 h-2.5 w-2.5 shrink-0 text-ink-muted"
                             strokeWidth={1.85}
                             aria-label="Recurring event"
                           />
@@ -434,7 +447,7 @@ export function CalendarWeekView({
                   type="button"
                   onClick={() => onCreateAtSlot(dateKey, '09:00')}
                   aria-label={`Add event on ${formatShortDate(dateKey)}`}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:text-accent hover:bg-accent-soft/50 transition-colors cursor-pointer"
+                  className="inline-flex h-10 w-10 -mr-1 items-center justify-center rounded-lg text-ink-muted hover:text-accent hover:bg-accent-soft/50 transition-colors cursor-pointer"
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.85} />
                 </button>

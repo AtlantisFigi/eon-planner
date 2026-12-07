@@ -308,6 +308,15 @@ function validateKeepNote(raw: unknown, index: number): KeepNote | string {
     }
   }
 
+  if (raw.frontmatter !== undefined) {
+    if (typeof raw.frontmatter !== 'string') {
+      return `Note #${index + 1} has an invalid "frontmatter".`;
+    }
+    if (raw.frontmatter.trim() !== '') {
+      normalized.frontmatter = raw.frontmatter;
+    }
+  }
+
   if (raw.dailyDate !== undefined) {
     if (!isDateKey(raw.dailyDate)) {
       return `Note #${index + 1} has an invalid "dailyDate".`;

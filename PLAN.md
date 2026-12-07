@@ -157,6 +157,6 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Verify build & commit (`feat(step-9): ...`).
 
 ### Step 10 — Obsidian Vault Import & Export
-- [ ] Add **Obsidian** import/export section in `SettingsView`: import a folder (`webkitdirectory`), `.md` files, or `.zip`; export all notes + folder tree to a `.zip` vault.
-- [ ] Convert `[[Title]]` / `[[Title|alias]]` ↔ `@Title` on import/export, map `YYYY-MM-DD.md` to Daily Notes, ignore `.obsidian/` and `.trash/`, preserve YAML frontmatter invisibly (`frontmatter?: string`) for lossless round-trips, and show a pre-import preview with skip/overwrite conflict options.
-- [ ] Verify build & commit (`feat(step-10): ...`).
+- [x] Add **Obsidian** import/export section in `SettingsView`: import a folder (`webkitdirectory`), `.md` files, or `.zip`; export all notes + folder tree to a `.zip` vault.
+- [x] Convert `[[Title]]` / `[[Title|alias]]` ↔ `@Title` on import/export, map `YYYY-MM-DD.md` to Daily Notes, ignore `.obsidian/` and `.trash/`, preserve YAML frontmatter invisibly (`frontmatter?: string`) for lossless round-trips, and show a pre-import preview with skip/overwrite conflict options.
+- [x] Verify build & commit (`feat(step-10): ...`).

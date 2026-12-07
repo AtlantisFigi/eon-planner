@@ -56,6 +56,7 @@ export interface KeepNote {
   color: string;
   pinned: boolean;
   folder?: string;
+  frontmatter?: string;
   dailyDate?: string;
   createdAt: string;
   updatedAt: string;

@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Cloud,
   Download,
+  FileUp,
+  FolderUp,
   LogOut,
   Upload,
   X,
@@ -18,6 +20,13 @@ import {
   parseAndValidateBackup,
   type BackupSummary,
 } from '../../utils/backup';
+import {
+  applyObsidianImport,
+  exportObsidianVaultZip,
+  parseObsidianFiles,
+  type ObsidianConflictMode,
+  type ObsidianImportPreview,
+} from '../../utils/obsidian';
 
 type ImportMode = 'merge' | 'replace';
 
@@ -87,8 +96,17 @@ export function SettingsView() {
   const { theme, weekStartsOnMonday } = data.preferences;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const obsidianFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const obsidianFilesInputRef = useRef<HTMLInputElement | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [isExportingObsidian, setIsExportingObsidian] = useState(false);
+  const [isParsingObsidian, setIsParsingObsidian] = useState(false);
+  const [isImportingObsidian, setIsImportingObsidian] = useState(false);
+  const [pendingObsidian, setPendingObsidian] = useState<ObsidianImportPreview | null>(null);
+  const [obsidianConflictMode, setObsidianConflictMode] = useState<ObsidianConflictMode>('skip');
+  const [obsidianStatusMessage, setObsidianStatusMessage] = useState<string | null>(null);
+  const [obsidianErrorMessage, setObsidianErrorMessage] = useState<string | null>(null);
   const [isUploadingLocal, setIsUploadingLocal] = useState(false);
   const [localSyncOffer, setLocalSyncOffer] = useState<LocalSyncOffer | null>(null);
   const [cloudStatusMessage, setCloudStatusMessage] = useState<string | null>(null);
@@ -137,15 +155,20 @@ export function SettingsView() {
   }, [user, isLoaded, data]);
 
   useEffect(() => {
-    if (!pendingImport) return;
+    if (!pendingImport && !pendingObsidian) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isImporting) {
-        setPendingImport(null);
+      if (event.key === 'Escape') {
+        if (pendingImport && !isImporting) {
+          setPendingImport(null);
+        }
+        if (pendingObsidian && !isImportingObsidian) {
+          setPendingObsidian(null);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pendingImport, isImporting]);
+  }, [pendingImport, isImporting, pendingObsidian, isImportingObsidian]);
 
   const handleDismissLocalOffer = () => {
     if (user) {
@@ -250,6 +273,80 @@ export function SettingsView() {
       setErrorMessage('Import failed while saving your data. Please try again.');
     } finally {
       setIsImporting(false);
+    }
+  };
+
+  const handleObsidianSelection = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+    const selected = Array.from(files);
+    event.target.value = '';
+
+    setObsidianErrorMessage(null);
+    setObsidianStatusMessage(null);
+    setIsParsingObsidian(true);
+
+    try {
+      const preview = await parseObsidianFiles(selected, data);
+      setObsidianConflictMode('skip');
+      setPendingObsidian(preview);
+    } catch (err) {
+      setObsidianErrorMessage(
+        err instanceof Error ? err.message : 'Could not read the selected Obsidian files.',
+      );
+    } finally {
+      setIsParsingObsidian(false);
+    }
+  };
+
+  const handleConfirmObsidianImport = async () => {
+    if (!pendingObsidian || isImportingObsidian) return;
+    setIsImportingObsidian(true);
+    setObsidianErrorMessage(null);
+
+    try {
+      const result = applyObsidianImport(data, pendingObsidian, obsidianConflictMode);
+      await importBackup(result.nextData, 'replace');
+      setPendingObsidian(null);
+
+      const parts: string[] = [];
+      if (result.addedCount > 0) parts.push(`${formatCount(result.addedCount, 'note')} added`);
+      if (result.overwrittenCount > 0) {
+        parts.push(`${formatCount(result.overwrittenCount, 'note')} overwritten`);
+      }
+      if (result.skippedCount > 0) {
+        parts.push(`${formatCount(result.skippedCount, 'existing note')} skipped`);
+      }
+      if (result.foldersAdded > 0) {
+        parts.push(`${formatCount(result.foldersAdded, 'folder')} created`);
+      }
+
+      setObsidianStatusMessage(
+        parts.length > 0
+          ? `Obsidian import complete: ${parts.join(', ')}.`
+          : 'Obsidian import finished with no changes.',
+      );
+    } catch {
+      setObsidianErrorMessage('Failed to save imported Obsidian notes. Please try again.');
+    } finally {
+      setIsImportingObsidian(false);
+    }
+  };
+
+  const handleExportObsidian = async () => {
+    if (isExportingObsidian) return;
+    setObsidianErrorMessage(null);
+    setObsidianStatusMessage(null);
+    setIsExportingObsidian(true);
+    try {
+      const result = await exportObsidianVaultZip(data);
+      setObsidianStatusMessage(
+        `Exported ${result.filename} (${formatCount(result.noteCount, 'note')}${result.folderCount > 0 ? `, ${formatCount(result.folderCount, 'folder')}` : ''}).`,
+      );
+    } catch {
+      setObsidianErrorMessage('Could not export your notes to an Obsidian .zip archive.');
+    } finally {
+      setIsExportingObsidian(false);
     }
   };
 
@@ -556,6 +653,126 @@ export function SettingsView() {
             </div>
           )}
         </section>
+
+        <section className="py-5 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-sm font-medium text-ink">Obsidian Vault</h2>
+            <p className="text-xs text-ink-secondary max-w-xl leading-relaxed">
+              Import an Obsidian folder, <code className="text-[11px]">.zip</code> vault, or{' '}
+              <code className="text-[11px]">.md</code> files with folders preserved.{' '}
+              <code className="text-[11px]">[[Wikilinks]]</code> convert automatically to{' '}
+              <code className="text-[11px]">@mentions</code>,{' '}
+              <code className="text-[11px]">YYYY-MM-DD.md</code> maps to Daily Notes, and YAML
+              frontmatter is preserved invisibly for lossless export back to Obsidian.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setObsidianErrorMessage(null);
+                obsidianFolderInputRef.current?.click();
+              }}
+              disabled={isParsingObsidian || isImportingObsidian || isExportingObsidian}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-hairline bg-surface-subtle text-sm font-medium text-ink hover:bg-canvas disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <FolderUp className="h-4 w-4 text-accent" strokeWidth={1.85} />
+              <span>{isParsingObsidian ? 'Reading...' : 'Import folder'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setObsidianErrorMessage(null);
+                obsidianFilesInputRef.current?.click();
+              }}
+              disabled={isParsingObsidian || isImportingObsidian || isExportingObsidian}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-hairline bg-surface-subtle text-sm font-medium text-ink hover:bg-canvas disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <FileUp className="h-4 w-4 text-accent" strokeWidth={1.85} />
+              <span>Import .zip / .md</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleExportObsidian()}
+              disabled={
+                isParsingObsidian ||
+                isImportingObsidian ||
+                isExportingObsidian ||
+                data.keepNotes.length === 0
+              }
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <Download className="h-4 w-4" strokeWidth={1.85} />
+              <span>{isExportingObsidian ? 'Exporting...' : 'Export Obsidian .zip'}</span>
+            </button>
+
+            <input
+              ref={obsidianFolderInputRef}
+              type="file"
+              multiple
+              aria-label="Import Obsidian vault folder"
+              onChange={(e) => void handleObsidianSelection(e)}
+              className="hidden"
+              {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+            />
+
+            <input
+              ref={obsidianFilesInputRef}
+              type="file"
+              accept=".md,.markdown,.zip,application/zip"
+              multiple
+              aria-label="Import Obsidian .zip or Markdown files"
+              onChange={(e) => void handleObsidianSelection(e)}
+              className="hidden"
+            />
+          </div>
+
+          {obsidianStatusMessage && (
+            <div
+              role="status"
+              className="flex items-start justify-between gap-3 rounded-xl border border-hairline bg-surface-subtle px-3.5 py-2.5 text-xs text-ink"
+            >
+              <div className="flex items-start gap-2">
+                <CheckCircle2
+                  className="h-4 w-4 text-accent shrink-0 mt-0.5"
+                  strokeWidth={1.85}
+                />
+                <span className="leading-relaxed">{obsidianStatusMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setObsidianStatusMessage(null)}
+                aria-label="Dismiss Obsidian status message"
+                className="text-ink-muted hover:text-ink cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {obsidianErrorMessage && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.85} />
+                <span className="leading-relaxed">{obsidianErrorMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setObsidianErrorMessage(null)}
+                aria-label="Dismiss Obsidian error message"
+                className="text-rose-600/80 hover:text-rose-700 dark:text-rose-300/80 dark:hover:text-rose-200 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </section>
       </div>
 
       {pendingImport && (
@@ -723,6 +940,192 @@ export function SettingsView() {
                     : importMode === 'replace'
                       ? 'Replace all data'
                       : 'Merge backup'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingObsidian && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-[1px]"
+          onClick={() => {
+            if (!isImportingObsidian) setPendingObsidian(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="import-obsidian-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-hairline bg-surface shadow-xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-hairline">
+              <div className="min-w-0">
+                <h2 id="import-obsidian-modal-title" className="font-serif text-xl text-ink">
+                  Import Obsidian vault
+                </h2>
+                <p className="text-xs text-ink-muted mt-0.5 truncate">
+                  {pendingObsidian.sourceLabel} · {formatCount(pendingObsidian.entries.length, 'note')} found
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isImportingObsidian}
+                onClick={() => setPendingObsidian(null)}
+                aria-label="Close modal"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-40 transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5 max-h-[82vh] overflow-y-auto">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl border border-hairline bg-surface-subtle px-3.5 py-2.5">
+                  <div className="text-lg font-medium tabular-nums text-ink">
+                    {pendingObsidian.newCount}
+                  </div>
+                  <div className="text-xs text-ink-muted">New notes</div>
+                </div>
+                <div className="rounded-xl border border-hairline bg-surface-subtle px-3.5 py-2.5">
+                  <div className="text-lg font-medium tabular-nums text-ink">
+                    {pendingObsidian.folders.length}
+                  </div>
+                  <div className="text-xs text-ink-muted">Folders</div>
+                </div>
+                <div className="rounded-xl border border-hairline bg-surface-subtle px-3.5 py-2.5">
+                  <div className="text-lg font-medium tabular-nums text-ink">
+                    {pendingObsidian.dailyCount}
+                  </div>
+                  <div className="text-xs text-ink-muted">Daily notes</div>
+                </div>
+                <div className="rounded-xl border border-hairline bg-surface-subtle px-3.5 py-2.5">
+                  <div className="text-lg font-medium tabular-nums text-ink">
+                    {pendingObsidian.convertedLinkCount}
+                  </div>
+                  <div className="text-xs text-ink-muted">Wikilinks converted</div>
+                </div>
+              </div>
+
+              {(pendingObsidian.skippedAttachmentsCount > 0 || pendingObsidian.embedCount > 0) && (
+                <div className="rounded-xl border border-hairline bg-surface-subtle/70 px-3.5 py-2.5 text-xs text-ink-secondary space-y-1 leading-relaxed">
+                  {pendingObsidian.skippedAttachmentsCount > 0 && (
+                    <p>
+                      {formatCount(pendingObsidian.skippedAttachmentsCount, 'attachment')} (images,
+                      PDFs, or other non-Markdown files) will be skipped.
+                    </p>
+                  )}
+                  {pendingObsidian.embedCount > 0 && (
+                    <p>
+                      {formatCount(pendingObsidian.embedCount, 'Obsidian embed')} (like{' '}
+                      <code className="text-[11px]">![[image.png]]</code>) will be kept as plain
+                      text.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {pendingObsidian.conflictCount > 0 && (
+                <div role="radiogroup" aria-label="Conflict handling" className="space-y-2">
+                  <span className="block text-xs font-medium text-ink-secondary">
+                    {formatCount(pendingObsidian.conflictCount, 'note')} already{' '}
+                    {pendingObsidian.conflictCount === 1 ? 'exists' : 'exist'} with the same folder
+                    and title
+                  </span>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={obsidianConflictMode === 'skip'}
+                    disabled={isImportingObsidian}
+                    onClick={() => setObsidianConflictMode('skip')}
+                    className={`w-full text-left rounded-xl border p-3.5 transition-colors cursor-pointer ${
+                      obsidianConflictMode === 'skip'
+                        ? 'border-accent bg-accent-soft/45'
+                        : 'border-hairline bg-surface-subtle/60 hover:bg-surface-subtle'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-ink">Skip existing</span>
+                      <span
+                        className={`h-3.5 w-3.5 rounded-full border flex items-center justify-center ${
+                          obsidianConflictMode === 'skip'
+                            ? 'border-accent'
+                            : 'border-hairline-strong'
+                        }`}
+                      >
+                        {obsidianConflictMode === 'skip' && (
+                          <span className="h-2 w-2 rounded-full bg-accent" />
+                        )}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-secondary leading-relaxed">
+                      Add only the {formatCount(pendingObsidian.newCount, 'new note')} and leave{' '}
+                      {formatCount(pendingObsidian.conflictCount, 'existing note')} untouched.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={obsidianConflictMode === 'overwrite'}
+                    disabled={isImportingObsidian}
+                    onClick={() => setObsidianConflictMode('overwrite')}
+                    className={`w-full text-left rounded-xl border p-3.5 transition-colors cursor-pointer ${
+                      obsidianConflictMode === 'overwrite'
+                        ? 'border-amber-500/60 bg-amber-50/60 dark:bg-amber-950/25'
+                        : 'border-hairline bg-surface-subtle/60 hover:bg-surface-subtle'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-ink">Overwrite existing</span>
+                      <span
+                        className={`h-3.5 w-3.5 rounded-full border flex items-center justify-center ${
+                          obsidianConflictMode === 'overwrite'
+                            ? 'border-amber-600 dark:border-amber-400'
+                            : 'border-hairline-strong'
+                        }`}
+                      >
+                        {obsidianConflictMode === 'overwrite' && (
+                          <span className="h-2 w-2 rounded-full bg-amber-600 dark:bg-amber-400" />
+                        )}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-secondary leading-relaxed">
+                      Update {formatCount(pendingObsidian.conflictCount, 'matching note')} with the
+                      imported Markdown and add {formatCount(pendingObsidian.newCount, 'new note')}.
+                    </p>
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-hairline">
+                <button
+                  type="button"
+                  disabled={isImportingObsidian}
+                  onClick={() => setPendingObsidian(null)}
+                  className="px-4 py-2 rounded-xl border border-hairline bg-surface-subtle text-xs font-medium text-ink-secondary hover:text-ink disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    isImportingObsidian ||
+                    (obsidianConflictMode === 'skip' &&
+                      pendingObsidian.newCount === 0 &&
+                      pendingObsidian.folders.length === 0)
+                  }
+                  onClick={() => void handleConfirmObsidianImport()}
+                  className="px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {isImportingObsidian
+                    ? 'Importing...'
+                    : obsidianConflictMode === 'overwrite'
+                      ? `Import ${formatCount(pendingObsidian.entries.length, 'note')}`
+                      : `Import ${formatCount(pendingObsidian.newCount, 'new note')}`}
                 </button>
               </div>
             </div>

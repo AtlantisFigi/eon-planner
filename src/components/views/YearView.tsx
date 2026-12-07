@@ -198,20 +198,26 @@ export function YearView() {
       </header>
 
       {yearPlans.length === 0 ? (
-        <div className="py-8 space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">
+        <div className="rounded-2xl border border-hairline bg-surface/75 p-6 sm:p-8 max-w-xl space-y-4">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent border border-hairline">
               <Compass className="h-4 w-4" strokeWidth={1.85} />
             </span>
-            <p className="text-sm text-ink">
-              No intentions set for {selectedYear} yet.
-            </p>
+            <div className="space-y-1">
+              <p className="font-serif text-lg text-ink">
+                No intentions set for {selectedYear} yet.
+              </p>
+              <p className="text-sm text-ink-secondary leading-relaxed">
+                Capture the overarching themes, habits, or milestones you want to keep in view all
+                year. They stay visible in your sidebar as a gentle compass.
+              </p>
+            </div>
           </div>
 
           <button
             type="button"
             onClick={() => void handleAddIntention()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-accent-on-solid bg-accent-solid hover:bg-accent-solid-hover transition-colors cursor-pointer"
           >
             <Plus className="h-4 w-4" strokeWidth={2} />
             <span>Add intention</span>

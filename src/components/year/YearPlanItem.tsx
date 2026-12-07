@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { YearPlan } from '../../types/planner';
 
 type SaveState = 'idle' | 'saving' | 'saved';
@@ -34,6 +34,7 @@ export function YearPlanItem({
   const [title, setTitle] = useState(plan.title);
   const [description, setDescription] = useState(plan.description);
   const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
@@ -109,6 +110,24 @@ export function YearPlanItem({
   }, [description]);
 
   useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-year-item-menu]')) return;
+      setMobileMenuOpen(false);
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
     if (autoFocusTitle) {
       titleInputRef.current?.focus();
     }
@@ -174,20 +193,20 @@ export function YearPlanItem({
         />
       )}
 
-      <div className="flex items-start gap-2.5 sm:gap-3">
-        <div className="pt-1.5 shrink-0 flex items-center">
-          <button
-            type="button"
-            onPointerDown={onHandlePointerDown}
-            aria-label={`Drag to reorder "${title || 'intention'}"`}
-            title="Drag to reorder"
-            className="inline-flex h-8 w-6 items-center justify-center rounded text-ink-muted opacity-50 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-ink-secondary touch-none select-none cursor-grab active:cursor-grabbing transition-opacity"
-          >
-            <GripVertical className="h-4 w-4" strokeWidth={1.75} />
-          </button>
-        </div>
+      <div className="space-y-1.5">
+        <div className="flex items-start gap-2">
+          {total > 1 && (
+            <button
+              type="button"
+              onPointerDown={onHandlePointerDown}
+              aria-label={`Drag to reorder "${title || 'intention'}"`}
+              title="Drag to reorder"
+              className="hidden sm:inline-flex h-8 w-6 shrink-0 items-center justify-center rounded text-ink-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink-secondary touch-none select-none cursor-grab active:cursor-grabbing transition-opacity sm:absolute sm:-left-7 sm:top-5.5"
+            >
+              <GripVertical className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          )}
 
-        <div className="flex-1 min-w-0 space-y-1.5">
           <input
             ref={titleInputRef}
             type="text"
@@ -197,68 +216,143 @@ export function YearPlanItem({
             onKeyDown={handleTitleKeyDown}
             placeholder="Intention or focus theme..."
             aria-label="Intention title"
-            className="w-full bg-transparent font-serif text-xl sm:text-2xl font-normal tracking-tight text-ink placeholder:text-ink-muted/65 focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent font-serif text-xl sm:text-2xl font-normal tracking-tight text-ink placeholder:text-ink-muted/65 focus:outline-none"
           />
 
-          <textarea
-            ref={descriptionRef}
-            rows={2}
-            value={description}
-            onChange={(e) => handleDescriptionChange(e.target.value)}
-            onBlur={flushPending}
-            placeholder="Why this matters, guiding thoughts, or notes..."
-            aria-label="Intention notes"
-            className="w-full min-h-[48px] resize-none overflow-hidden rounded-lg px-2 py-1.5 -mx-2 bg-transparent hover:bg-surface-subtle/40 focus:bg-surface-subtle/55 text-sm leading-relaxed text-ink-secondary placeholder:text-ink-muted/65 focus:outline-none transition-colors"
-          />
-        </div>
+          <div className="hidden sm:flex items-center gap-0.5 pt-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+            {saveState !== 'idle' && (
+              <span
+                aria-live="polite"
+                className={`mr-1.5 text-[11px] ${
+                  saveState === 'saving' ? 'text-ink-muted' : 'text-accent'
+                }`}
+              >
+                {saveState === 'saving' ? 'Saving...' : 'Saved'}
+              </span>
+            )}
 
-        <div className="flex items-center gap-0.5 pt-1 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
-          {saveState !== 'idle' && (
-            <span
-              aria-live="polite"
-              className={`mr-1.5 text-[11px] ${
-                saveState === 'saving' ? 'text-ink-muted' : 'text-accent'
-              }`}
+            {total > 1 && (
+              <>
+                <button
+                  type="button"
+                  disabled={index === 0}
+                  onClick={() => onMove('up')}
+                  aria-label="Move intention up"
+                  title="Move up"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-30 transition-colors cursor-pointer"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.85} />
+                </button>
+                <button
+                  type="button"
+                  disabled={index === total - 1}
+                  onClick={() => onMove('down')}
+                  aria-label="Move intention down"
+                  title="Move down"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-30 transition-colors cursor-pointer"
+                >
+                  <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.85} />
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleDeleteClick}
+              aria-label={`Delete "${title || 'intention'}"`}
+              title="Delete"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface-subtle transition-colors cursor-pointer"
             >
-              {saveState === 'saving' ? 'Saving...' : 'Saved'}
-            </span>
-          )}
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+            </button>
+          </div>
 
-          {total > 1 && (
-            <>
-              <button
-                type="button"
-                disabled={index === 0}
-                onClick={() => onMove('up')}
-                aria-label="Move intention up"
-                title="Move up"
-                className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-30 transition-colors cursor-pointer"
+          <div className="relative sm:hidden flex items-center gap-1 shrink-0 -mr-1.5" data-year-item-menu>
+            {saveState !== 'idle' && (
+              <span
+                aria-live="polite"
+                className={`text-[11px] ${
+                  saveState === 'saving' ? 'text-ink-muted' : 'text-accent'
+                }`}
               >
-                <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.85} />
-              </button>
-              <button
-                type="button"
-                disabled={index === total - 1}
-                onClick={() => onMove('down')}
-                aria-label="Move intention down"
-                title="Move down"
-                className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-30 transition-colors cursor-pointer"
-              >
-                <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.85} />
-              </button>
-            </>
-          )}
+                {saveState === 'saving' ? 'Saving...' : 'Saved'}
+              </span>
+            )}
 
-          <button
-            type="button"
-            onClick={handleDeleteClick}
-            aria-label={`Delete "${title || 'intention'}"`}
-            title="Delete"
-            className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface-subtle transition-colors cursor-pointer"
-          >
-            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
-          </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-haspopup="menu"
+              aria-label={`Actions for "${title || 'intention'}"`}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+            >
+              <MoreHorizontal className="h-4 w-4" strokeWidth={1.85} />
+            </button>
+
+            {mobileMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-1 z-30 w-40 rounded-xl border border-hairline bg-surface shadow-lg py-1 text-xs"
+              >
+                {total > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={index === 0}
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onMove('up');
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-ink hover:bg-surface-subtle disabled:opacity-40 transition-colors cursor-pointer"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.85} />
+                      <span>Move up</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={index === total - 1}
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onMove('down');
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-ink hover:bg-surface-subtle disabled:opacity-40 transition-colors cursor-pointer"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.85} />
+                      <span>Move down</span>
+                    </button>
+                    <div className="my-1 border-t border-hairline" />
+                  </>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleDeleteClick();
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-rose-600 dark:text-rose-400 hover:bg-surface-subtle transition-colors cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+                  <span>Delete</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
+
+        <textarea
+          ref={descriptionRef}
+          rows={2}
+          value={description}
+          onChange={(e) => handleDescriptionChange(e.target.value)}
+          onBlur={flushPending}
+          placeholder="Why this matters, guiding thoughts, or notes..."
+          aria-label="Intention notes"
+          className="w-full min-h-[48px] resize-none overflow-hidden rounded-lg px-2 py-1.5 -mx-2 bg-transparent hover:bg-surface-subtle/40 focus:bg-surface-subtle/55 text-sm leading-relaxed text-ink-secondary placeholder:text-ink-muted/65 focus:outline-none transition-colors"
+        />
       </div>
     </article>
   );

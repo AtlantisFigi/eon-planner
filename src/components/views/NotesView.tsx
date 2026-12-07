@@ -16,6 +16,8 @@ import {
   Minus,
   MoreHorizontal,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Pin,
   Plus,
@@ -69,6 +71,8 @@ interface NoteEditorProps {
   allNotes: KeepNote[];
   allFolders: string[];
   autoFocusTitle: boolean;
+  splitListCollapsed?: boolean;
+  onToggleSplitList?: () => void;
   onBack: () => void;
   onUpdate: (
     id: string,
@@ -85,6 +89,8 @@ function NoteEditor({
   allNotes,
   allFolders,
   autoFocusTitle,
+  splitListCollapsed = false,
+  onToggleSplitList,
   onBack,
   onUpdate,
   onDelete,
@@ -228,15 +234,33 @@ function NoteEditor({
   return (
     <div className="space-y-5 sm:space-y-6">
       <div className="flex items-center justify-between gap-2 pb-3.5 sm:pb-4 border-b border-hairline">
-        <button
-          type="button"
-          onClick={handleBack}
-          className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 -ml-2.5 rounded-lg text-sm font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
-        >
-          <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={1.85} />
-          <span className="sm:hidden">Notes</span>
-          <span className="hidden sm:inline">Back to notes</span>
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          {onToggleSplitList && (
+            <button
+              type="button"
+              onClick={onToggleSplitList}
+              aria-label={splitListCollapsed ? 'Show notes list' : 'Hide notes list'}
+              title={splitListCollapsed ? 'Show notes list' : 'Hide notes list'}
+              className="hidden xl:inline-flex h-8 w-8 -ml-1.5 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+            >
+              {splitListCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" strokeWidth={1.85} />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" strokeWidth={1.85} />
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleBack}
+            className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 -ml-2.5 xl:ml-0 rounded-lg text-sm font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={1.85} />
+            <span className="sm:hidden">Notes</span>
+            <span className="hidden sm:inline xl:hidden">Back to notes</span>
+            <span className="hidden xl:inline">All notes</span>
+          </button>
+        </div>
 
         <div className="flex items-center gap-1.5 min-w-0">
           {saveState !== 'idle' && (
@@ -432,6 +456,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [openFolderMenuPath, setOpenFolderMenuPath] = useState<string | null>(null);
   const [openNoteMenuKey, setOpenNoteMenuKey] = useState<string | null>(null);
+  const [splitListCollapsed, setSplitListCollapsed] = useState(false);
 
   const undoTimerRef = useRef<number | null>(null);
   const newFolderInputRef = useRef<HTMLInputElement | null>(null);
@@ -513,11 +538,11 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   );
 
   useEffect(() => {
-    onFullBleedChange?.(!activeNote);
+    onFullBleedChange?.(true);
     return () => {
       onFullBleedChange?.(false);
     };
-  }, [activeNote, onFullBleedChange]);
+  }, [onFullBleedChange]);
 
   const allFolders = useMemo(
     () => collectAllFolders(data.noteFolders, data.keepNotes),
@@ -744,38 +769,6 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
     </div>
   ) : null;
 
-  if (activeNote) {
-    return (
-      <>
-        <NoteEditor
-          key={activeNote.id}
-          note={activeNote}
-          allNotes={data.keepNotes}
-          allFolders={allFolders}
-          autoFocusTitle={
-            activeNote.id === newlyCreatedId ||
-            (activeNote.title === '' && activeNote.content === '')
-          }
-          onBack={() => {
-            setNewlyCreatedId(null);
-            setActiveNoteId(null);
-          }}
-          onUpdate={updateNote}
-          onDelete={handleDeleteNoteWithUndo}
-          onOpenNote={(targetId) => {
-            setNewlyCreatedId(null);
-            openNote(targetId);
-          }}
-          onCreateNote={(newTitle) =>
-            addNote({ title: newTitle, folder: activeNote.folder })
-          }
-          onCreateFolder={createNoteFolder}
-        />
-        {undoToast}
-      </>
-    );
-  }
-
   const renderNoteRow = (
     note: KeepNote,
     options?: { showFolderBadge?: boolean; sectionKey?: string },
@@ -783,13 +776,16 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
     const preview = formatNotePreview(note.content, 'multiline');
     const displayTitle = getNoteDisplayTitle(note);
     const isDaily = isDailyKeepNote(note);
+    const isActiveRow = activeNote?.id === note.id;
     const showFolderBadge = Boolean(options?.showFolderBadge && note.folder);
     const rowMenuKey = `${options?.sectionKey ?? 'root'}::${note.id}`;
 
     return (
       <div
         key={rowMenuKey}
-        className="group flex items-start gap-2.5 sm:gap-3 py-3 px-2 -mx-2 rounded-xl hover:bg-surface-subtle/55 transition-colors"
+        className={`group flex items-start gap-2.5 sm:gap-3 py-3 px-2 -mx-2 rounded-xl transition-colors ${
+          isActiveRow ? 'bg-accent-soft/60' : 'hover:bg-surface-subtle/55'
+        }`}
       >
         <button
           type="button"
@@ -1255,6 +1251,232 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   const hasAnyNotesOrFolders =
     data.keepNotes.length > 0 || allFolders.length > 0 || creatingFolderParent !== undefined;
 
+  const notesListBody = !hasAnyNotesOrFolders ? (
+    <div className="py-8 space-y-4">
+      <div className="flex items-center gap-3">
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">
+          <StickyNote className="h-4 w-4" strokeWidth={1.85} />
+        </span>
+        <p className="text-sm text-ink">No notes yet.</p>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => void handleCreateNote()}
+        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
+      >
+        <Plus className="h-4 w-4" strokeWidth={2} />
+        <span>New note</span>
+      </button>
+    </div>
+  ) : isSearching ? (
+    totalMatching === 0 ? (
+      <p className="py-6 text-sm text-ink-muted">
+        No notes matching &ldquo;{searchQuery.trim()}&rdquo;.
+      </p>
+    ) : (
+      <div className="space-y-6">
+        {pinnedNotes.length > 0 && (
+          <section className="space-y-1">
+            <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+              Pinned
+            </h2>
+            <div className="divide-y divide-hairline/70">
+              {pinnedNotes.map((note) =>
+                renderNoteRow(note, { showFolderBadge: true, sectionKey: 'search-pinned' }),
+              )}
+            </div>
+          </section>
+        )}
+
+        {regularNotes.length > 0 && (
+          <section className="space-y-1">
+            {pinnedNotes.length > 0 && (
+              <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                Notes
+              </h2>
+            )}
+            <div className="divide-y divide-hairline/70">
+              {regularNotes.map((note) =>
+                renderNoteRow(note, { showFolderBadge: true, sectionKey: 'search-regular' }),
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+    )
+  ) : totalMatching === 0 && !hasVisibleFolders && creatingFolderParent === undefined ? (
+    <p className="py-6 text-sm text-ink-muted">
+      {noteFilter === 'daily' ? 'No daily notes yet.' : 'No standalone notes yet.'}
+    </p>
+  ) : (
+    <div className="space-y-6">
+      {pinnedNotes.length > 0 && (
+        <section className="space-y-1">
+          <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+            Pinned
+          </h2>
+          <div className="divide-y divide-hairline/70">
+            {pinnedNotes.map((note) =>
+              renderNoteRow(note, { showFolderBadge: true, sectionKey: 'pinned' }),
+            )}
+          </div>
+        </section>
+      )}
+
+      {(hasVisibleFolders || creatingFolderParent === null) && (
+        <section className="space-y-1">
+          <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+            Folders
+          </h2>
+          <div className="space-y-0.5">
+            {creatingFolderParent === null &&
+              renderInlineNewFolderForm('Folder name (e.g. Projects or Work/Q4)...')}
+            {folderTree.folders.map((folderNode) => renderFolderBranch(folderNode))}
+          </div>
+        </section>
+      )}
+
+      {unpinnedRootNotes.length > 0 && (
+        <section className="space-y-1">
+          {(pinnedNotes.length > 0 || hasVisibleFolders || creatingFolderParent === null) && (
+            <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+              Notes
+            </h2>
+          )}
+          <div className="divide-y divide-hairline/70">
+            {unpinnedRootNotes.map((note) =>
+              renderNoteRow(note, { sectionKey: 'root' }),
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+
+  if (activeNote) {
+    return (
+      <div className="flex flex-1 min-h-0 w-full">
+        {!splitListCollapsed && (
+          <aside
+            aria-label="Notes list"
+            className="hidden xl:flex xl:flex-col w-[320px] 2xl:w-[360px] shrink-0 border-r border-hairline bg-sidebar/35 min-h-0"
+          >
+            <div className="shrink-0 px-4 pt-6 pb-3 border-b border-hairline space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-serif text-xl font-normal tracking-tight text-ink">Notes</h2>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveNoteId(null);
+                      setViewMode('graph');
+                    }}
+                    aria-label="Open graph view"
+                    title="Graph view"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                  >
+                    <Network className="h-3.5 w-3.5" strokeWidth={1.85} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startCreateFolder(null)}
+                    aria-label="New folder"
+                    title="New folder"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateNote()}
+                    aria-label="New note"
+                    title="New note"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-accent bg-accent-soft/65 hover:bg-accent-soft transition-colors cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted"
+                  strokeWidth={1.85}
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search notes..."
+                  aria-label="Search notes"
+                  className="w-full h-8 rounded-xl border border-hairline bg-surface pl-8 pr-8 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent transition-colors"
+                />
+                {searchQuery !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+
+              <SegmentedControl
+                value={noteFilter}
+                onChange={setNoteFilter}
+                role="group"
+                ariaLabel="Filter notes"
+                size="sm"
+                className="w-full grid grid-cols-3"
+                options={FILTER_OPTIONS}
+              />
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3">
+              {notesListBody}
+            </div>
+          </aside>
+        )}
+
+        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto">
+          <div className="max-w-3xl mx-auto px-5 sm:px-8 py-6 sm:py-10 pb-24 md:pb-12">
+            <NoteEditor
+              key={activeNote.id}
+              note={activeNote}
+              allNotes={data.keepNotes}
+              allFolders={allFolders}
+              autoFocusTitle={
+                activeNote.id === newlyCreatedId ||
+                (activeNote.title === '' && activeNote.content === '')
+              }
+              splitListCollapsed={splitListCollapsed}
+              onToggleSplitList={() => setSplitListCollapsed((prev) => !prev)}
+              onBack={() => {
+                setNewlyCreatedId(null);
+                setActiveNoteId(null);
+              }}
+              onUpdate={updateNote}
+              onDelete={handleDeleteNoteWithUndo}
+              onOpenNote={(targetId) => {
+                setNewlyCreatedId(null);
+                openNote(targetId);
+              }}
+              onCreateNote={(newTitle) =>
+                addNote({ title: newTitle, folder: activeNote.folder })
+              }
+              onCreateFolder={createNoteFolder}
+            />
+          </div>
+        </div>
+
+        {undoToast}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full">
       <div className="shrink-0 bg-canvas">
@@ -1511,108 +1733,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-1 pb-24 md:pb-12">
-            {!hasAnyNotesOrFolders ? (
-        <div className="py-8 space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">
-              <StickyNote className="h-4 w-4" strokeWidth={1.85} />
-            </span>
-            <p className="text-sm text-ink">No notes yet.</p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void handleCreateNote()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2} />
-            <span>New note</span>
-          </button>
-        </div>
-      ) : isSearching ? (
-        totalMatching === 0 ? (
-          <p className="py-6 text-sm text-ink-muted">
-            No notes matching &ldquo;{searchQuery.trim()}&rdquo;.
-          </p>
-        ) : (
-          <div className="space-y-6">
-            {pinnedNotes.length > 0 && (
-              <section className="space-y-1">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                  Pinned
-                </h2>
-                <div className="divide-y divide-hairline/70">
-                  {pinnedNotes.map((note) =>
-                    renderNoteRow(note, { showFolderBadge: true, sectionKey: 'search-pinned' }),
-                  )}
-                </div>
-              </section>
-            )}
-
-            {regularNotes.length > 0 && (
-              <section className="space-y-1">
-                {pinnedNotes.length > 0 && (
-                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                    Notes
-                  </h2>
-                )}
-                <div className="divide-y divide-hairline/70">
-                  {regularNotes.map((note) =>
-                    renderNoteRow(note, { showFolderBadge: true, sectionKey: 'search-regular' }),
-                  )}
-                </div>
-              </section>
-            )}
-          </div>
-        )
-      ) : totalMatching === 0 && !hasVisibleFolders && creatingFolderParent === undefined ? (
-        <p className="py-6 text-sm text-ink-muted">
-          {noteFilter === 'daily' ? 'No daily notes yet.' : 'No standalone notes yet.'}
-        </p>
-      ) : (
-        <div className="space-y-6">
-          {pinnedNotes.length > 0 && (
-            <section className="space-y-1">
-              <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                Pinned
-              </h2>
-              <div className="divide-y divide-hairline/70">
-                {pinnedNotes.map((note) =>
-                  renderNoteRow(note, { showFolderBadge: true, sectionKey: 'pinned' }),
-                )}
-              </div>
-            </section>
-          )}
-
-          {(hasVisibleFolders || creatingFolderParent === null) && (
-            <section className="space-y-1">
-              <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                Folders
-              </h2>
-              <div className="space-y-0.5">
-                {creatingFolderParent === null &&
-                  renderInlineNewFolderForm('Folder name (e.g. Projects or Work/Q4)...')}
-                {folderTree.folders.map((folderNode) => renderFolderBranch(folderNode))}
-              </div>
-            </section>
-          )}
-
-          {unpinnedRootNotes.length > 0 && (
-            <section className="space-y-1">
-              {(pinnedNotes.length > 0 || hasVisibleFolders || creatingFolderParent === null) && (
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                  Notes
-                </h2>
-              )}
-              <div className="divide-y divide-hairline/70">
-                {unpinnedRootNotes.map((note) =>
-                  renderNoteRow(note, { sectionKey: 'root' }),
-                )}
-              </div>
-            </section>
-          )}
-        </div>
-            )}
+            {notesListBody}
           </div>
         </div>
       )}

@@ -1016,8 +1016,8 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full">
       <div className="shrink-0 bg-canvas">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-5 sm:pt-7 pb-3.5 space-y-3.5">
-          <header className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-hairline">
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-6 sm:pt-10 pb-4 space-y-4">
+          <header className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-hairline">
             <div className="flex items-center gap-3">
               <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-ink">
                 Notes

@@ -425,10 +425,14 @@ export function CommandPalette() {
                       <Repeat className="h-3 w-3 shrink-0 text-ink-muted" strokeWidth={1.85} />
                     )}
                   </div>
-                  {entry.task.startTime && (
-                    <p className="text-xs text-ink-muted tabular-nums truncate">
-                      {formatTimeRange(entry.task.startTime, entry.task.durationMinutes)}
-                    </p>
+                  {entry.task.allDay ? (
+                    <p className="text-xs text-ink-muted truncate">All day</p>
+                  ) : (
+                    entry.task.startTime && (
+                      <p className="text-xs text-ink-muted tabular-nums truncate">
+                        {formatTimeRange(entry.task.startTime, entry.task.durationMinutes)}
+                      </p>
+                    )
                   )}
                 </div>
               </div>

@@ -3,7 +3,7 @@ import { CalendarRange, ChevronLeft, ChevronRight, ListTodo } from 'lucide-react
 import { usePlanner } from '../../context/PlannerContext';
 import type { Task } from '../../types/planner';
 import { addDays, formatWeekRange, getTodayKey, getWeekDates } from '../../utils/date';
-import { getTodosForDate, isTaskCompletedOnDate } from '../../utils/recurrence';
+import { getTodosForDate, isCalendarEvent, isTaskCompletedOnDate } from '../../utils/recurrence';
 import { TasksWeekList } from '../tasks/TasksWeekList';
 import { DailyNoteCard } from '../today/DailyNoteCard';
 import { DailyTodoList } from '../today/DailyTodoList';
@@ -83,7 +83,7 @@ export function TasksView() {
     if (selectedDate !== todayKey) return [];
     return data.tasks
       .filter(
-        (task) => !task.startTime && !task.recurrence && !task.completed && task.date < todayKey,
+        (task) => !isCalendarEvent(task) && !task.recurrence && !task.completed && task.date < todayKey,
       )
       .sort((a, b) => a.date.localeCompare(b.date));
   }, [data.tasks, selectedDate, todayKey]);

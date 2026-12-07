@@ -1,6 +1,6 @@
 export type NavTab = 'tasks' | 'calendar' | 'year' | 'notes' | 'settings';
 
-export type RecurrenceFrequency = 'daily' | 'weekdays' | 'weekly' | 'monthly';
+export type RecurrenceFrequency = 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly';
 
 export interface RecurrenceRule {
   frequency: RecurrenceFrequency;
@@ -17,6 +17,7 @@ export interface Task {
   completedDates?: string[];
   excludedDates?: string[];
   order?: number;
+  allDay?: boolean;
   startTime?: string;
   durationMinutes?: number;
   recurrence?: RecurrenceRule;

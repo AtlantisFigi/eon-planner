@@ -51,8 +51,11 @@ export function DayTimeline({
   const activeCleanupRef = useRef<(() => void) | null>(null);
   const { markDragEnded, shouldSuppressClick } = useSuppressClickAfterDrag();
 
-  const { startHour, endHour } = useMemo(() => getTimelineBounds(events), [events]);
-  const positionedEvents = useMemo(() => layoutTimelineTasks(events), [events]);
+  const allDayEvents = useMemo(() => events.filter((event) => event.allDay), [events]);
+  const timedEvents = useMemo(() => events.filter((event) => !event.allDay), [events]);
+
+  const { startHour, endHour } = useMemo(() => getTimelineBounds(timedEvents), [timedEvents]);
+  const positionedEvents = useMemo(() => layoutTimelineTasks(timedEvents), [timedEvents]);
 
   const hours = useMemo(
     () => Array.from({ length: endHour - startHour }, (_, idx) => startHour + idx),
@@ -159,7 +162,35 @@ export function DayTimeline({
     nowMinutes <= endHour * 60;
 
   return (
-    <section aria-label="Day schedule">
+    <section aria-label="Day schedule" className="space-y-3">
+      {allDayEvents.length > 0 && (
+        <div className="flex items-start gap-0 pb-3 border-b border-hairline/70">
+          <div className="w-12 shrink-0 pr-2.5 pt-1.5 text-right select-none">
+            <span className="text-[11px] text-ink-muted/85">All day</span>
+          </div>
+          <div className="flex-1 min-w-0 flex flex-wrap gap-1.5">
+            {allDayEvents.map((event) => (
+              <button
+                key={event.id}
+                type="button"
+                onClick={() => onEditEvent(event)}
+                title={`${event.title} · All day`}
+                className="inline-flex items-center gap-1.5 max-w-full rounded-lg border border-accent/25 bg-accent-soft/55 hover:bg-accent-soft/85 px-2.5 py-1.5 text-left transition-colors cursor-pointer"
+              >
+                <span className="text-xs font-medium text-ink truncate">{event.title}</span>
+                {event.recurrence && (
+                  <Repeat
+                    className="h-3 w-3 shrink-0 text-ink-muted"
+                    strokeWidth={1.85}
+                    aria-label="Recurring event"
+                  />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="relative flex pt-2" style={{ height: `${totalHeight + 8}px` }}>
         <div className="w-12 shrink-0 select-none">
           {hours.map((hour) => (

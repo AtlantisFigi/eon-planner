@@ -105,10 +105,20 @@ export function CalendarMonthView({
                       e.stopPropagation();
                       onEditEvent(event, cell.dateKey);
                     }}
-                    title={event.startTime ? `${event.startTime} · ${event.title}` : event.title}
-                    className="w-full flex items-center gap-1 rounded-md border border-hairline/80 border-l-2 border-l-accent/75 bg-canvas/85 hover:bg-accent-soft/45 px-1 py-0.5 text-left transition-colors cursor-pointer"
+                    title={
+                      event.allDay
+                        ? `All day · ${event.title}`
+                        : event.startTime
+                          ? `${event.startTime} · ${event.title}`
+                          : event.title
+                    }
+                    className={`w-full flex items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors cursor-pointer ${
+                      event.allDay
+                        ? 'border-accent/25 bg-accent-soft/60 hover:bg-accent-soft/90'
+                        : 'border-hairline/80 border-l-2 border-l-accent/75 bg-canvas/85 hover:bg-accent-soft/45'
+                    }`}
                   >
-                    {event.startTime && (
+                    {!event.allDay && event.startTime && (
                       <span className="text-[10px] tabular-nums text-ink-muted shrink-0">
                         {formatCompactChipTime(event.startTime)}
                       </span>

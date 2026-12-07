@@ -22,6 +22,7 @@ const REPEAT_OPTIONS: { value: 'none' | RecurrenceFrequency; label: string }[] =
   { value: 'weekdays', label: 'Weekdays' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
+  { value: 'yearly', label: 'Yearly' },
 ];
 
 interface TaskEditModalProps {
@@ -65,6 +66,7 @@ export function TaskEditModal({
   const [title, setTitle] = useState(task?.title ?? initialTitle);
   const [notes, setNotes] = useState(task?.notes ?? '');
   const [date, setDate] = useState<string>(task?.date ?? initialDate);
+  const [allDay, setAllDay] = useState<boolean>(kind === 'event' ? Boolean(task?.allDay) : false);
   const initialStart = kind === 'event' ? (task?.startTime ?? initialStartTime) : '';
   const initialEnd =
     kind === 'event'
@@ -84,11 +86,11 @@ export function TaskEditModal({
   const weekStartsOnMonday = data.preferences.weekStartsOnMonday;
 
   const computedDurationMinutes =
-    kind === 'event' && startTime && endTime
+    kind === 'event' && !allDay && startTime && endTime
       ? timeToMinutes(endTime) - timeToMinutes(startTime)
       : 0;
   const isTimeRangeInvalid =
-    kind === 'event' && (!startTime || !endTime || computedDurationMinutes <= 0);
+    kind === 'event' && !allDay && (!startTime || !endTime || computedDurationMinutes <= 0);
   const isEndDateInvalid = frequency !== 'none' && Boolean(endDate) && endDate < date;
 
   const nextRecurrence: RecurrenceRule | undefined =
@@ -144,8 +146,9 @@ export function TaskEditModal({
           title: trimmed,
           notes: notes.trim() || undefined,
           date,
-          startTime: kind === 'event' ? startTime : undefined,
-          durationMinutes: kind === 'event' ? computedDurationMinutes : undefined,
+          allDay: kind === 'event' && allDay ? true : undefined,
+          startTime: kind === 'event' && !allDay ? startTime : undefined,
+          durationMinutes: kind === 'event' && !allDay ? computedDurationMinutes : undefined,
           recurrence: nextRecurrence,
         });
       } else if (task) {
@@ -153,8 +156,9 @@ export function TaskEditModal({
           title: trimmed,
           notes: notes.trim() || undefined,
           date,
-          startTime: kind === 'event' ? startTime : undefined,
-          durationMinutes: kind === 'event' ? computedDurationMinutes : undefined,
+          allDay: kind === 'event' ? allDay : undefined,
+          startTime: kind === 'event' && !allDay ? startTime : undefined,
+          durationMinutes: kind === 'event' && !allDay ? computedDurationMinutes : undefined,
           recurrence: nextRecurrence,
         });
       }
@@ -239,58 +243,89 @@ export function TaskEditModal({
           </div>
 
           {kind === 'event' && (
-            <div className="space-y-1.5">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="event-start-time"
-                    className="block text-xs font-medium text-ink-secondary"
-                  >
-                    Start
-                  </label>
-                  <input
-                    id="event-start-time"
-                    type="time"
-                    required
-                    value={startTime}
-                    onChange={(e) => handleStartTimeChange(e.target.value)}
-                    className="w-full rounded-xl border border-hairline bg-canvas px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="event-end-time"
-                      className="block text-xs font-medium text-ink-secondary"
-                    >
-                      End
-                    </label>
-                    {computedDurationMinutes > 0 && (
-                      <span className="text-[11px] tabular-nums text-ink-muted">
-                        {formatDuration(computedDurationMinutes)}
-                      </span>
-                    )}
-                  </div>
-                  <input
-                    id="event-end-time"
-                    type="time"
-                    required
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className={`w-full rounded-xl border bg-canvas px-3 py-2 text-sm text-ink focus:outline-none ${
-                      isTimeRangeInvalid && startTime && endTime
-                        ? 'border-rose-500 focus:border-rose-500'
-                        : 'border-hairline focus:border-accent'
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <label
+                  htmlFor="event-all-day-toggle"
+                  className="text-xs font-medium text-ink-secondary cursor-pointer select-none"
+                >
+                  All day
+                </label>
+                <button
+                  id="event-all-day-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked={allDay}
+                  onClick={() => setAllDay((prev) => !prev)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                    allDay
+                      ? 'bg-accent-solid border-accent-solid'
+                      : 'bg-surface-subtle border-hairline'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-surface shadow-2xs transition-transform ${
+                      allDay ? 'translate-x-4' : 'translate-x-0.5'
                     }`}
                   />
-                </div>
+                </button>
               </div>
 
-              {isTimeRangeInvalid && startTime && endTime && (
-                <p className="text-xs text-rose-600 dark:text-rose-400">
-                  End time must be after start time.
-                </p>
+              {!allDay && (
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="event-start-time"
+                        className="block text-xs font-medium text-ink-secondary"
+                      >
+                        Start
+                      </label>
+                      <input
+                        id="event-start-time"
+                        type="time"
+                        required
+                        value={startTime}
+                        onChange={(e) => handleStartTimeChange(e.target.value)}
+                        className="w-full rounded-xl border border-hairline bg-canvas px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="event-end-time"
+                          className="block text-xs font-medium text-ink-secondary"
+                        >
+                          End
+                        </label>
+                        {computedDurationMinutes > 0 && (
+                          <span className="text-[11px] tabular-nums text-ink-muted">
+                            {formatDuration(computedDurationMinutes)}
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        id="event-end-time"
+                        type="time"
+                        required
+                        value={endTime}
+                        onChange={(e) => setEndTime(e.target.value)}
+                        className={`w-full rounded-xl border bg-canvas px-3 py-2 text-sm text-ink focus:outline-none ${
+                          isTimeRangeInvalid && startTime && endTime
+                            ? 'border-rose-500 focus:border-rose-500'
+                            : 'border-hairline focus:border-accent'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  {isTimeRangeInvalid && startTime && endTime && (
+                    <p className="text-xs text-rose-600 dark:text-rose-400">
+                      End time must be after start time.
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -361,7 +396,7 @@ export function TaskEditModal({
 
           <div className="space-y-2">
             <span className="block text-xs font-medium text-ink-secondary">Repeat</span>
-            <div className="grid grid-cols-5 sm:flex sm:flex-wrap gap-1.5">
+            <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5">
               {REPEAT_OPTIONS.map((option) => (
                 <button
                   key={option.value}

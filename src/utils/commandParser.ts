@@ -1,7 +1,7 @@
 import type { KeepNote, PlannerData, Task, YearPlan } from '../types/planner';
 import { addDays, getDaysInMonth, getNoteDisplayTitle, parseDateKey, toDateKey } from './date';
 import { formatNotePreview, stripMarkdown } from './noteMarkdown';
-import { isTaskCompletedOnDate, occursOnDate } from './recurrence';
+import { isCalendarEvent, isTaskCompletedOnDate, occursOnDate } from './recurrence';
 
 export interface ParsedDateMatch {
   dateKey: string;
@@ -511,7 +511,7 @@ export function searchPlannerData(
     if (!match.matched) continue;
 
     const occurrenceDate = getNextOccurrenceDate(task, todayKey);
-    if (task.startTime) {
+    if (isCalendarEvent(task)) {
       scoredEvents.push({
         item: {
           task,

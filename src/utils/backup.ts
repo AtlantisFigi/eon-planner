@@ -32,6 +32,7 @@ const RECURRENCE_FREQUENCIES: ReadonlySet<RecurrenceFrequency> = new Set([
   'weekdays',
   'weekly',
   'monthly',
+  'yearly',
 ]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -149,7 +150,16 @@ function validateTask(raw: unknown, index: number): Task | string {
     normalized.order = raw.order;
   }
 
-  if (raw.startTime !== undefined && raw.startTime !== '') {
+  if (raw.allDay !== undefined) {
+    if (typeof raw.allDay !== 'boolean') {
+      return `Task #${index + 1} has an invalid "allDay" value.`;
+    }
+    if (raw.allDay) {
+      normalized.allDay = true;
+    }
+  }
+
+  if (!normalized.allDay && raw.startTime !== undefined && raw.startTime !== '') {
     if (!isTimeKey(raw.startTime)) {
       return `Task #${index + 1} has an invalid "startTime" (expected HH:mm).`;
     }
@@ -164,10 +174,10 @@ function validateTask(raw: unknown, index: number): Task | string {
     ) {
       return `Task #${index + 1} has an invalid "durationMinutes" value.`;
     }
-    if (normalized.startTime) {
+    if (normalized.startTime && !normalized.allDay) {
       normalized.durationMinutes = raw.durationMinutes;
     }
-  } else if (normalized.startTime) {
+  } else if (normalized.startTime && !normalized.allDay) {
     normalized.durationMinutes = 60;
   }
 

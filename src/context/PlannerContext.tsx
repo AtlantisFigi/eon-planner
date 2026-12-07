@@ -34,11 +34,13 @@ import {
   renameFolderPath,
 } from '../utils/noteFolders';
 import { replaceMentionTitleInText } from '../utils/noteMentions';
+import { isCalendarEvent } from '../utils/recurrence';
 
 export interface CreateTaskInput {
   title: string;
   date: string;
   notes?: string;
+  allDay?: boolean;
   startTime?: string;
   durationMinutes?: number;
   recurrence?: RecurrenceRule;
@@ -52,6 +54,7 @@ export type UpdateTaskPatch = Partial<
     | 'date'
     | 'completed'
     | 'order'
+    | 'allDay'
     | 'startTime'
     | 'durationMinutes'
     | 'recurrence'
@@ -159,7 +162,9 @@ function cleanOptionalTaskFields(task: Task): Task {
   if (typeof task.order === 'number') {
     cleaned.order = task.order;
   }
-  if (task.startTime !== undefined && task.startTime !== '') {
+  if (task.allDay) {
+    cleaned.allDay = true;
+  } else if (task.startTime !== undefined && task.startTime !== '') {
     cleaned.startTime = task.startTime;
     cleaned.durationMinutes = task.durationMinutes ?? 60;
   }
@@ -179,7 +184,7 @@ function cleanOptionalTaskFields(task: Task): Task {
 function getNextTodoOrder(tasks: Task[], date: string): number {
   let maxOrder = -1;
   for (const task of tasks) {
-    if (task.date === date && !task.startTime) {
+    if (task.date === date && !isCalendarEvent(task)) {
       if (typeof task.order === 'number') {
         maxOrder = Math.max(maxOrder, task.order);
       } else {
@@ -236,7 +241,7 @@ export function PlannerProvider({
 
   const openTaskDate = useCallback((task: Task) => {
     setSelectedDate(task.date);
-    setActiveTab(task.startTime ? 'calendar' : 'tasks');
+    setActiveTab(isCalendarEvent(task) ? 'calendar' : 'tasks');
   }, []);
 
   const jumpToDate = useCallback((dateKey: string, targetTab?: 'tasks' | 'calendar') => {
@@ -250,7 +255,7 @@ export function PlannerProvider({
 
   const openTaskModal = useCallback((task: Task, occurrenceDate?: string) => {
     const occDate = occurrenceDate ?? task.date;
-    const isEvent = Boolean(task.startTime);
+    const isEvent = isCalendarEvent(task);
     setSelectedDate(occDate);
     setActiveTab(isEvent ? 'calendar' : 'tasks');
     setPendingViewCommand({
@@ -424,7 +429,7 @@ export function PlannerProvider({
       if (!trimmedTitle) return null;
 
       const now = new Date().toISOString();
-      const isTodo = !input.startTime;
+      const isTodo = !input.allDay && !input.startTime;
       const nextOrder = isTodo ? getNextTodoOrder(dataRef.current.tasks, input.date) : undefined;
 
       const newTask = cleanOptionalTaskFields({
@@ -434,8 +439,10 @@ export function PlannerProvider({
         date: input.date,
         completed: false,
         order: nextOrder,
-        startTime: input.startTime || undefined,
-        durationMinutes: input.startTime ? (input.durationMinutes ?? 60) : undefined,
+        allDay: input.allDay || undefined,
+        startTime: input.allDay ? undefined : input.startTime || undefined,
+        durationMinutes:
+          !input.allDay && input.startTime ? (input.durationMinutes ?? 60) : undefined,
         recurrence: input.recurrence,
         createdAt: now,
         updatedAt: now,
@@ -520,7 +527,7 @@ export function PlannerProvider({
       if (!source || source.date === targetDate || source.recurrence) return;
 
       const now = new Date().toISOString();
-      const nextOrder = source.startTime
+      const nextOrder = isCalendarEvent(source)
         ? undefined
         : getNextTodoOrder(dataRef.current.tasks, targetDate);
 
@@ -551,7 +558,7 @@ export function PlannerProvider({
       const orderMap = new Map(orderedTaskIds.map((id, index) => [id, index]));
       const now = new Date().toISOString();
       const nextTasks = dataRef.current.tasks.map((task) => {
-        if (task.startTime) return task;
+        if (isCalendarEvent(task)) return task;
         const nextOrder = orderMap.get(task.id);
         if (nextOrder === undefined || task.order === nextOrder) {
           return task;
@@ -582,6 +589,7 @@ export function PlannerProvider({
           ...task,
           date: targetDate,
           order: assignedOrder,
+          allDay: undefined,
           startTime: undefined,
           updatedAt: now,
         });

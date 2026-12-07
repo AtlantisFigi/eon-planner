@@ -86,14 +86,25 @@ export function CalendarWeekView({
     return map;
   }, [tasks, weekDates]);
 
-  const allWeekEvents = useMemo(
-    () => weekDates.flatMap((dateKey) => weekEventsByDate[dateKey] ?? []),
+  const allWeekTimedEvents = useMemo(
+    () =>
+      weekDates.flatMap((dateKey) =>
+        (weekEventsByDate[dateKey] ?? []).filter((event) => !event.allDay),
+      ),
+    [weekDates, weekEventsByDate],
+  );
+
+  const hasAnyAllDayEvents = useMemo(
+    () =>
+      weekDates.some((dateKey) =>
+        (weekEventsByDate[dateKey] ?? []).some((event) => Boolean(event.allDay)),
+      ),
     [weekDates, weekEventsByDate],
   );
 
   const { startHour, endHour } = useMemo(
-    () => getTimelineBounds(allWeekEvents),
-    [allWeekEvents],
+    () => getTimelineBounds(allWeekTimedEvents),
+    [allWeekTimedEvents],
   );
 
   const hours = useMemo(
@@ -265,6 +276,47 @@ export function CalendarWeekView({
           })}
         </div>
 
+        {hasAnyAllDayEvents && (
+          <div className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] border-b border-hairline">
+            <div className="pr-2.5 py-2 text-right select-none">
+              <span className="text-[10px] text-ink-muted/85">All day</span>
+            </div>
+            {weekDates.map((dateKey) => {
+              const isToday = dateKey === todayKey;
+              const allDayEvents = (weekEventsByDate[dateKey] ?? []).filter((e) => e.allDay);
+              return (
+                <div
+                  key={`all-day-${dateKey}`}
+                  className={`border-l border-hairline/60 px-1 py-1.5 space-y-1 min-w-0 ${
+                    isToday ? 'bg-accent-soft/15' : ''
+                  }`}
+                >
+                  {allDayEvents.map((event) => (
+                    <button
+                      key={`${dateKey}-${event.id}`}
+                      type="button"
+                      onClick={() => onEditEvent(event, dateKey)}
+                      title={`${event.title} · All day`}
+                      className="w-full flex items-center gap-1 rounded-md border border-accent/25 bg-accent-soft/55 hover:bg-accent-soft/85 px-1.5 py-0.5 text-left transition-colors cursor-pointer"
+                    >
+                      <span className="text-[11px] font-medium text-ink truncate flex-1 min-w-0">
+                        {event.title}
+                      </span>
+                      {event.recurrence && (
+                        <Repeat
+                          className="h-2.5 w-2.5 shrink-0 text-ink-muted"
+                          strokeWidth={1.85}
+                          aria-label="Recurring event"
+                        />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         <div
           className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] pt-2"
           style={{ height: `${totalHeight + 8}px` }}
@@ -285,7 +337,7 @@ export function CalendarWeekView({
 
           {weekDates.map((dateKey) => {
             const isToday = dateKey === todayKey;
-            const dayEvents = weekEventsByDate[dateKey] ?? [];
+            const dayEvents = (weekEventsByDate[dateKey] ?? []).filter((e) => !e.allDay);
             const positionedEvents = layoutTimelineTasks(dayEvents);
             const showNowLine = isToday && showNowLineBase;
 
@@ -462,7 +514,11 @@ export function CalendarWeekView({
                       <button
                         type="button"
                         onClick={() => onEditEvent(event, dateKey)}
-                        className="w-full flex items-center justify-between gap-3 rounded-xl border border-hairline border-l-2 border-l-accent/75 bg-surface px-3 py-2.5 text-left hover:bg-surface-subtle transition-colors cursor-pointer"
+                        className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                          event.allDay
+                            ? 'border-accent/25 bg-accent-soft/45 hover:bg-accent-soft/75'
+                            : 'border-hairline border-l-2 border-l-accent/75 bg-surface hover:bg-surface-subtle'
+                        }`}
                       >
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-sm font-medium text-ink truncate">
@@ -476,13 +532,17 @@ export function CalendarWeekView({
                             />
                           )}
                         </div>
-                        {event.startTime && (
-                          <span className="text-xs text-ink-muted tabular-nums shrink-0">
-                            {formatTimeRange(
-                              event.startTime,
-                              event.durationMinutes ?? DEFAULT_DURATION_MINUTES,
-                            )}
-                          </span>
+                        {event.allDay ? (
+                          <span className="text-xs font-medium text-accent shrink-0">All day</span>
+                        ) : (
+                          event.startTime && (
+                            <span className="text-xs text-ink-muted tabular-nums shrink-0">
+                              {formatTimeRange(
+                                event.startTime,
+                                event.durationMinutes ?? DEFAULT_DURATION_MINUTES,
+                              )}
+                            </span>
+                          )
                         )}
                       </button>
                     </li>

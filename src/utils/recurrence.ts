@@ -51,7 +51,20 @@ export function occursOnDate(task: Task, targetDate: string): boolean {
       const clampedDay = Math.min(sd, getDaysInMonth(ty, tm - 1));
       return td === clampedDay;
     }
+    case 'yearly': {
+      const [sy, sm, sd] = task.date.split('-').map(Number);
+      const [ty, tm, td] = targetDate.split('-').map(Number);
+      const yearsDiff = ty - sy;
+      if (yearsDiff < 0 || yearsDiff % interval !== 0) return false;
+      if (tm !== sm) return false;
+      const clampedDay = Math.min(sd, getDaysInMonth(ty, tm - 1));
+      return td === clampedDay;
+    }
   }
+}
+
+export function isCalendarEvent(task: Pick<Task, 'startTime' | 'allDay'>): boolean {
+  return Boolean(task.allDay || task.startTime);
 }
 
 export function isTaskCompletedOnDate(task: Task, dateKey: string): boolean {
@@ -72,14 +85,20 @@ export function sortPriorityTasks(tasks: Task[]): Task[] {
 
 export function getTodosForDate(tasks: Task[], dateKey: string): Task[] {
   return sortPriorityTasks(
-    tasks.filter((task) => !task.startTime && occursOnDate(task, dateKey)),
+    tasks.filter((task) => !isCalendarEvent(task) && occursOnDate(task, dateKey)),
   );
 }
 
 export function getEventsForDate(tasks: Task[], dateKey: string): Task[] {
   return tasks
-    .filter((task) => Boolean(task.startTime) && occursOnDate(task, dateKey))
-    .sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''));
+    .filter((task) => isCalendarEvent(task) && occursOnDate(task, dateKey))
+    .sort((a, b) => {
+      const aAllDay = Boolean(a.allDay);
+      const bAllDay = Boolean(b.allDay);
+      if (aAllDay !== bAllDay) return aAllDay ? -1 : 1;
+      if (aAllDay && bAllDay) return a.createdAt.localeCompare(b.createdAt);
+      return (a.startTime ?? '').localeCompare(b.startTime ?? '');
+    });
 }
 
 export function formatRecurrenceLabel(rule: RecurrenceRule): string {
@@ -92,5 +111,7 @@ export function formatRecurrenceLabel(rule: RecurrenceRule): string {
       return 'Weekly';
     case 'monthly':
       return 'Monthly';
+    case 'yearly':
+      return 'Yearly';
   }
 }

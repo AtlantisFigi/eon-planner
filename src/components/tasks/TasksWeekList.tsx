@@ -147,17 +147,12 @@ export function TasksWeekList({
     };
   }, []);
 
-  const findHoveredDay = (clientX: number, clientY: number): string | null => {
+  const findHoveredDay = (clientY: number): string | null => {
     for (const dateKey of weekDatesRef.current) {
       const section = daySectionRefs.current.get(dateKey);
       if (!section) continue;
       const rect = section.getBoundingClientRect();
-      if (
-        clientX >= rect.left &&
-        clientX <= rect.right &&
-        clientY >= rect.top &&
-        clientY <= rect.bottom
-      ) {
+      if (clientY >= rect.top && clientY <= rect.bottom) {
         return dateKey;
       }
     }
@@ -208,7 +203,7 @@ export function TasksWeekList({
         autoScroller.update(clientY);
         setDragGhost((prev) => (prev ? { ...prev, x: clientX, y: clientY } : prev));
 
-        const hoveredDay = findHoveredDay(clientX, clientY);
+        const hoveredDay = findHoveredDay(clientY);
         if (!hoveredDay) {
           dragOverDateRef.current = null;
           dropIndicatorRef.current = null;
@@ -277,7 +272,7 @@ export function TasksWeekList({
   };
 
   return (
-    <div className="divide-y divide-hairline/70 lg:divide-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-4">
+    <div className="divide-y divide-hairline/70">
       {weekDates.map((dateKey) => {
         const dayTasks = weekTodosByDate[dateKey] ?? [];
         const openCount = dayTasks.filter((t) => !isTaskCompletedOnDate(t, dateKey)).length;
@@ -294,15 +289,11 @@ export function TasksWeekList({
                 daySectionRefs.current.delete(dateKey);
               }
             }}
-            className={`py-4 first:pt-1 lg:py-4 lg:first:pt-4 lg:px-4 lg:pl-5 lg:rounded-2xl lg:border lg:flex lg:flex-col lg:min-h-[156px] transition-colors rounded-xl ${
-              isDropTarget
-                ? 'bg-accent-soft/25 px-3 -mx-3 lg:mx-0 lg:px-4 lg:pl-5 lg:border-accent/60 lg:ring-1 lg:ring-accent/30'
-                : isToday
-                  ? 'lg:border-accent/35 lg:bg-surface'
-                  : 'lg:border-hairline lg:bg-surface/70'
+            className={`py-4 first:pt-1 transition-colors rounded-xl ${
+              isDropTarget ? 'bg-accent-soft/25 px-3 -mx-3' : ''
             }`}
           >
-            <div className="flex items-center justify-between gap-2 mb-1.5 lg:pb-2 lg:mb-2 lg:border-b lg:border-hairline/60">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
               <button
                 type="button"
                 onClick={() => onSelectDay(dateKey)}
@@ -386,7 +377,7 @@ export function TasksWeekList({
                             e.stopPropagation();
                             beginDragSession(e, task, dateKey, 4);
                           }}
-                          className="mt-0.5 inline-flex h-6 w-5 sm:h-5 sm:w-5 shrink-0 items-center justify-center rounded text-ink-muted opacity-55 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-ink-secondary touch-none select-none cursor-grab active:cursor-grabbing transition-opacity sm:absolute sm:-left-6 lg:-left-3.5 sm:top-2"
+                          className="mt-0.5 inline-flex h-6 w-5 sm:h-5 sm:w-5 shrink-0 items-center justify-center rounded text-ink-muted opacity-55 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-ink-secondary touch-none select-none cursor-grab active:cursor-grabbing transition-opacity sm:absolute sm:-left-6 sm:top-2"
                         >
                           <GripVertical className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </span>
@@ -517,9 +508,7 @@ export function TasksWeekList({
               </ul>
             )}
 
-            <div className="lg:mt-auto lg:pt-1">
-              <DayQuickAdd dateKey={dateKey} todayKey={todayKey} onAdd={onAddTask} />
-            </div>
+            <DayQuickAdd dateKey={dateKey} todayKey={todayKey} onAdd={onAddTask} />
           </section>
         );
       })}

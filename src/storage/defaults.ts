@@ -13,6 +13,7 @@ export function createDefaultPlannerData(): PlannerData {
     yearPlans: [],
     dailyNotes: {},
     keepNotes: [],
+    noteFolders: [],
     preferences: { ...DEFAULT_PREFERENCES },
   };
 }

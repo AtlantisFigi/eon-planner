@@ -12,6 +12,7 @@ import type {
   YearPlan,
 } from '../types/planner';
 import { getTodayKey } from './date';
+import { normalizeFolderList, normalizeFolderPath } from './noteFolders';
 
 export interface BackupSummary {
   tasks: number;
@@ -297,6 +298,16 @@ function validateKeepNote(raw: unknown, index: number): KeepNote | string {
     updatedAt: raw.updatedAt,
   };
 
+  if (raw.folder !== undefined) {
+    if (typeof raw.folder !== 'string') {
+      return `Note #${index + 1} has an invalid "folder".`;
+    }
+    const normalizedFolder = normalizeFolderPath(raw.folder);
+    if (normalizedFolder) {
+      normalized.folder = normalizedFolder;
+    }
+  }
+
   if (raw.dailyDate !== undefined) {
     if (!isDateKey(raw.dailyDate)) {
       return `Note #${index + 1} has an invalid "dailyDate".`;
@@ -440,6 +451,14 @@ export function parseAndValidateBackup(rawText: string): BackupValidationResult 
     keepNotes.push(result);
   }
 
+  let noteFolders: string[] = [];
+  if (rawData.noteFolders !== undefined) {
+    if (!isStringArray(rawData.noteFolders)) {
+      return { ok: false, error: 'Backup "data.noteFolders" must be an array of strings.' };
+    }
+    noteFolders = normalizeFolderList(rawData.noteFolders);
+  }
+
   const preferences = normalizePreferences(rawData.preferences);
   if (typeof preferences === 'string') {
     return { ok: false, error: preferences };
@@ -455,6 +474,7 @@ export function parseAndValidateBackup(rawText: string): BackupValidationResult 
         yearPlans,
         dailyNotes,
         keepNotes,
+        noteFolders,
         preferences,
       },
     },
@@ -577,11 +597,17 @@ export function mergePlannerData(current: PlannerData, incoming: PlannerData): P
     }
   }
 
+  const mergedNoteFolders = normalizeFolderList([
+    ...(current.noteFolders ?? []),
+    ...(incoming.noteFolders ?? []),
+  ]);
+
   return syncDailyAndKeepNotes({
     tasks: mergedTasks,
     yearPlans: mergedYearPlans,
     dailyNotes: mergedDailyNotes,
     keepNotes: mergedKeepNotes,
+    noteFolders: mergedNoteFolders,
     preferences: current.preferences,
   });
 }

@@ -3,7 +3,14 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CalendarClock,
+  Check,
   CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Pencil,
   Pin,
   Plus,
   RotateCcw,
@@ -15,8 +22,17 @@ import {
 import { usePlanner } from '../../context/PlannerContext';
 import type { DailyNote, KeepNote } from '../../types/planner';
 import { formatShortDate } from '../../utils/date';
+import {
+  buildFolderTree,
+  collectAllFolders,
+  getAncestorFolders,
+  getParentFolder,
+  normalizeFolderPath,
+  type FolderTreeNode,
+} from '../../utils/noteFolders';
 import { stripMarkdown } from '../../utils/noteMarkdown';
 import { getBacklinksForNote } from '../../utils/noteMentions';
+import { FolderPickerPopover } from '../notes/FolderPickerPopover';
 import { RichNoteEditor, type RichNoteEditorHandle } from '../notes/RichNoteEditor';
 
 type SaveState = 'idle' | 'saving' | 'saved';
@@ -41,26 +57,30 @@ function isDailyKeepNote(note: KeepNote): boolean {
 interface NoteEditorProps {
   note: KeepNote;
   allNotes: KeepNote[];
+  allFolders: string[];
   autoFocusTitle: boolean;
   onBack: () => void;
   onUpdate: (
     id: string,
-    patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>,
+    patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned' | 'folder'>>,
   ) => Promise<void>;
   onDelete: (snapshotNote: KeepNote) => Promise<void>;
   onOpenNote: (noteId: string) => void;
   onCreateNote: (title: string) => Promise<KeepNote>;
+  onCreateFolder: (folderPath: string) => Promise<string | null>;
 }
 
 function NoteEditor({
   note,
   allNotes,
+  allFolders,
   autoFocusTitle,
   onBack,
   onUpdate,
   onDelete,
   onOpenNote,
   onCreateNote,
+  onCreateFolder,
 }: NoteEditorProps) {
   const { data, openTaskDate, setSelectedDate, setActiveTab } = usePlanner();
   const [title, setTitle] = useState(note.title);
@@ -234,6 +254,18 @@ function NoteEditor({
             </button>
           )}
 
+          <FolderPickerPopover
+            currentFolder={note.folder}
+            folders={allFolders}
+            onSelect={(nextFolder) => {
+              flushPending();
+              void onUpdate(note.id, { folder: nextFolder });
+            }}
+            onCreateFolder={onCreateFolder}
+            variant="pill"
+            ariaLabel="Change note folder"
+          />
+
           <button
             type="button"
             onClick={() => void onUpdate(note.id, { pinned: !note.pinned })}
@@ -359,13 +391,27 @@ export function NotesView() {
     updateNote,
     deleteNote,
     restoreNote,
+    createNoteFolder,
+    renameNoteFolder,
+    deleteNoteFolder,
   } = usePlanner();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
   const [newlyCreatedId, setNewlyCreatedId] = useState<string | null>(null);
   const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedNoteSnapshot | null>(null);
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
+  const [creatingFolderParent, setCreatingFolderParent] = useState<string | null | undefined>(
+    undefined,
+  );
+  const [newFolderName, setNewFolderName] = useState('');
+  const [renamingFolderPath, setRenamingFolderPath] = useState<string | null>(null);
+  const [renameFolderDraft, setRenameFolderDraft] = useState('');
+  const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<string | null>(null);
+
   const undoTimerRef = useRef<number | null>(null);
+  const newFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const renameFolderInputRef = useRef<HTMLInputElement | null>(null);
 
   const clearUndoTimer = () => {
     if (undoTimerRef.current !== null) {
@@ -376,20 +422,41 @@ export function NotesView() {
 
   useEffect(() => clearUndoTimer, []);
 
+  useEffect(() => {
+    if (creatingFolderParent !== undefined) {
+      newFolderInputRef.current?.focus();
+    }
+  }, [creatingFolderParent]);
+
+  useEffect(() => {
+    if (renamingFolderPath !== null) {
+      renameFolderInputRef.current?.focus();
+      renameFolderInputRef.current?.select();
+    }
+  }, [renamingFolderPath]);
+
   const activeNote = useMemo(
     () => (activeNoteId ? data.keepNotes.find((n) => n.id === activeNoteId) ?? null : null),
     [data.keepNotes, activeNoteId],
   );
 
+  const allFolders = useMemo(
+    () => collectAllFolders(data.noteFolders, data.keepNotes),
+    [data.noteFolders, data.keepNotes],
+  );
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const isSearching = trimmedQuery !== '';
+
   const { pinnedNotes, regularNotes } = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     const filtered = data.keepNotes
       .filter((note) => {
         if (noteFilter === 'notes' && isDailyKeepNote(note)) return false;
         if (noteFilter === 'daily' && !isDailyKeepNote(note)) return false;
-        if (q === '') return true;
-        if (note.title.toLowerCase().includes(q)) return true;
-        return stripMarkdown(note.content).toLowerCase().includes(q);
+        if (trimmedQuery === '') return true;
+        if (note.title.toLowerCase().includes(trimmedQuery)) return true;
+        if (note.folder && note.folder.toLowerCase().includes(trimmedQuery)) return true;
+        return stripMarkdown(note.content).toLowerCase().includes(trimmedQuery);
       })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
@@ -397,12 +464,126 @@ export function NotesView() {
       pinnedNotes: filtered.filter((note) => note.pinned),
       regularNotes: filtered.filter((note) => !note.pinned),
     };
-  }, [data.keepNotes, searchQuery, noteFilter]);
+  }, [data.keepNotes, trimmedQuery, noteFilter]);
 
-  const handleCreateNote = async () => {
-    const created = await addNote();
+  const folderTree = useMemo(
+    () =>
+      buildFolderTree(data.noteFolders, regularNotes, {
+        includeEmptyFolders: noteFilter !== 'daily',
+      }),
+    [data.noteFolders, regularNotes, noteFilter],
+  );
+
+  const expandFolderWithAncestors = (folderPath: string) => {
+    const ancestors = getAncestorFolders(folderPath);
+    if (ancestors.length === 0) return;
+    setExpandedFolders((prev) => {
+      const next = { ...prev };
+      for (const ancestor of ancestors) {
+        next[ancestor] = true;
+      }
+      return next;
+    });
+  };
+
+  const toggleFolderExpanded = (folderPath: string) => {
+    setExpandedFolders((prev) => ({
+      ...prev,
+      [folderPath]: !prev[folderPath],
+    }));
+  };
+
+  const handleCreateNote = async (folder?: string) => {
+    if (folder) {
+      expandFolderWithAncestors(folder);
+    }
+    const created = await addNote(folder ? { folder } : undefined);
     setNewlyCreatedId(created.id);
     setActiveNoteId(created.id);
+  };
+
+  const startCreateFolder = (parentPath: string | null) => {
+    setRenamingFolderPath(null);
+    setConfirmDeleteFolder(null);
+    setNewFolderName('');
+    setCreatingFolderParent(parentPath);
+    if (parentPath) {
+      expandFolderWithAncestors(parentPath);
+    }
+  };
+
+  const handleSubmitNewFolder = async () => {
+    const rawSegment = newFolderName.trim();
+    if (!rawSegment) {
+      setCreatingFolderParent(undefined);
+      return;
+    }
+    const targetPath = creatingFolderParent ? `${creatingFolderParent}/${rawSegment}` : rawSegment;
+    const created = await createNoteFolder(targetPath);
+    setCreatingFolderParent(undefined);
+    setNewFolderName('');
+    if (created) {
+      expandFolderWithAncestors(created);
+    }
+  };
+
+  const startRenameFolder = (folderPath: string, currentName: string) => {
+    setCreatingFolderParent(undefined);
+    setConfirmDeleteFolder(null);
+    setRenamingFolderPath(folderPath);
+    setRenameFolderDraft(currentName);
+  };
+
+  const handleSubmitRenameFolder = async () => {
+    if (!renamingFolderPath) return;
+    const trimmed = renameFolderDraft.trim();
+    const oldPath = renamingFolderPath;
+    setRenamingFolderPath(null);
+    setRenameFolderDraft('');
+
+    if (!trimmed) return;
+    const parent = getParentFolder(oldPath);
+    const nextPath = normalizeFolderPath(parent ? `${parent}/${trimmed}` : trimmed);
+    if (!nextPath || nextPath === oldPath) return;
+
+    const renamed = await renameNoteFolder(oldPath, nextPath);
+    if (renamed) {
+      setExpandedFolders((prev) => {
+        const next: Record<string, boolean> = {};
+        for (const [key, isOpen] of Object.entries(prev)) {
+          if (key === oldPath) {
+            next[renamed] = isOpen;
+          } else if (key.startsWith(`${oldPath}/`)) {
+            next[`${renamed}${key.slice(oldPath.length)}`] = isOpen;
+          } else {
+            next[key] = isOpen;
+          }
+        }
+        return next;
+      });
+    }
+  };
+
+  const handleRequestDeleteFolder = (node: FolderTreeNode) => {
+    setCreatingFolderParent(undefined);
+    setRenamingFolderPath(null);
+    const hasNotesInSubtree = data.keepNotes.some(
+      (note) =>
+        note.folder === node.path || Boolean(note.folder?.startsWith(`${node.path}/`)),
+    );
+    if (!hasNotesInSubtree && node.children.length === 0) {
+      void deleteNoteFolder(node.path, 'move-to-root');
+      return;
+    }
+    setConfirmDeleteFolder(node.path);
+  };
+
+  const handleConfirmDeleteFolder = async (
+    folderPath: string,
+    mode: 'move-to-root' | 'delete-notes',
+  ) => {
+    setConfirmDeleteFolder(null);
+    await deleteNoteFolder(folderPath, mode);
   };
 
   const handleDeleteNoteWithUndo = async (targetNote: KeepNote) => {
@@ -468,6 +649,7 @@ export function NotesView() {
           key={activeNote.id}
           note={activeNote}
           allNotes={data.keepNotes}
+          allFolders={allFolders}
           autoFocusTitle={
             activeNote.id === newlyCreatedId ||
             (activeNote.title === '' && activeNote.content === '')
@@ -482,20 +664,24 @@ export function NotesView() {
             setNewlyCreatedId(null);
             openNote(targetId);
           }}
-          onCreateNote={(newTitle) => addNote({ title: newTitle })}
+          onCreateNote={(newTitle) =>
+            addNote({ title: newTitle, folder: activeNote.folder })
+          }
+          onCreateFolder={createNoteFolder}
         />
         {undoToast}
       </>
     );
   }
 
-  const renderNoteRow = (note: KeepNote) => {
+  const renderNoteRow = (note: KeepNote, options?: { showFolderBadge?: boolean }) => {
     const preview = stripMarkdown(note.content);
+    const showFolderBadge = Boolean(options?.showFolderBadge && note.folder);
 
     return (
       <div
         key={note.id}
-        className="group flex items-start gap-3 py-3.5 px-2 -mx-2 rounded-xl hover:bg-surface-subtle/55 transition-colors"
+        className="group flex items-start gap-3 py-3 px-2 -mx-2 rounded-xl hover:bg-surface-subtle/55 transition-colors"
       >
         <button
           type="button"
@@ -505,12 +691,18 @@ export function NotesView() {
           }}
           className="flex-1 min-w-0 text-left cursor-pointer space-y-1"
         >
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="text-[15px] font-medium text-ink truncate">
               {note.title.trim() || 'Untitled note'}
             </span>
             {note.pinned && (
               <Pin className="h-3 w-3 shrink-0 text-accent" strokeWidth={2} aria-label="Pinned" />
+            )}
+            {showFolderBadge && note.folder && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-subtle border border-hairline/70 text-[11px] text-ink-muted max-w-[180px]">
+                <Folder className="h-2.5 w-2.5 shrink-0" strokeWidth={1.85} />
+                <span className="truncate">{note.folder}</span>
+              </span>
             )}
             <span className="text-[11px] text-ink-muted shrink-0">
               {formatShortDate(note.updatedAt.slice(0, 10))}
@@ -525,6 +717,19 @@ export function NotesView() {
         </button>
 
         <div className="flex items-center gap-0.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
+          <FolderPickerPopover
+            currentFolder={note.folder}
+            folders={allFolders}
+            onSelect={(nextFolder) => {
+              if (nextFolder) {
+                expandFolderWithAncestors(nextFolder);
+              }
+              void updateNote(note.id, { folder: nextFolder });
+            }}
+            onCreateFolder={createNoteFolder}
+            ariaLabel={`Move "${note.title || 'note'}" to folder`}
+          />
+
           <button
             type="button"
             onClick={() => void updateNote(note.id, { pinned: !note.pinned })}
@@ -553,7 +758,224 @@ export function NotesView() {
     );
   };
 
+  const renderInlineNewFolderForm = (placeholder: string) => (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleSubmitNewFolder();
+      }}
+      className="flex items-center gap-2 py-2 px-2 -mx-2 rounded-xl bg-surface-subtle/70 border border-hairline"
+    >
+      <FolderPlus className="h-4 w-4 text-accent shrink-0" strokeWidth={1.85} />
+      <input
+        ref={newFolderInputRef}
+        type="text"
+        value={newFolderName}
+        onChange={(event) => setNewFolderName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            setCreatingFolderParent(undefined);
+            setNewFolderName('');
+          }
+        }}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="flex-1 min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+      />
+      <button
+        type="submit"
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-accent-soft text-accent hover:bg-accent-soft/80 transition-colors cursor-pointer"
+      >
+        <Check className="h-3.5 w-3.5" strokeWidth={2} />
+        <span>Create</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setCreatingFolderParent(undefined);
+          setNewFolderName('');
+        }}
+        aria-label="Cancel folder creation"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </form>
+  );
+
+  const renderFolderBranch = (node: FolderTreeNode) => {
+    const isExpanded = Boolean(expandedFolders[node.path]);
+    const isRenaming = renamingFolderPath === node.path;
+    const isConfirmingDelete = confirmDeleteFolder === node.path;
+    const isCreatingSubfolder = creatingFolderParent === node.path;
+
+    return (
+      <div key={node.path} className="space-y-0.5">
+        <div className="group flex items-center gap-1.5 py-2 px-2 -mx-2 rounded-xl hover:bg-surface-subtle/55 transition-colors">
+          {isRenaming ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleSubmitRenameFolder();
+              }}
+              className="flex flex-1 items-center gap-2 min-w-0"
+            >
+              <Folder className="h-4 w-4 text-accent shrink-0" strokeWidth={1.85} />
+              <input
+                ref={renameFolderInputRef}
+                type="text"
+                value={renameFolderDraft}
+                onChange={(event) => setRenameFolderDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    setRenamingFolderPath(null);
+                    setRenameFolderDraft('');
+                  }
+                }}
+                aria-label={`Rename folder "${node.name}"`}
+                className="flex-1 min-w-0 rounded-md border border-accent/50 bg-surface px-2 py-0.5 text-sm text-ink focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Save folder name"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent hover:bg-accent-soft/80 cursor-pointer"
+              >
+                <Check className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRenamingFolderPath(null);
+                  setRenameFolderDraft('');
+                }}
+                aria-label="Cancel rename"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => toggleFolderExpanded(node.path)}
+                aria-expanded={isExpanded}
+                className="flex flex-1 items-center gap-2 min-w-0 text-left cursor-pointer"
+              >
+                {isExpanded ? (
+                  <ChevronDown className="h-3.5 w-3.5 text-ink-muted shrink-0" strokeWidth={2} />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5 text-ink-muted shrink-0" strokeWidth={2} />
+                )}
+                {isExpanded ? (
+                  <FolderOpen className="h-4 w-4 text-accent shrink-0" strokeWidth={1.85} />
+                ) : (
+                  <Folder className="h-4 w-4 text-ink-secondary shrink-0" strokeWidth={1.85} />
+                )}
+                <span className="text-sm font-medium text-ink truncate">{node.name}</span>
+                <span className="text-[11px] text-ink-muted shrink-0">
+                  {node.totalNoteCount}
+                </span>
+              </button>
+
+              <div className="flex items-center gap-0.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
+                <button
+                  type="button"
+                  onClick={() => void handleCreateNote(node.path)}
+                  aria-label={`New note in "${node.name}"`}
+                  title="New note in folder"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-accent hover:bg-surface transition-colors cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startCreateFolder(node.path)}
+                  aria-label={`New subfolder in "${node.name}"`}
+                  title="New subfolder"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startRenameFolder(node.path, node.name)}
+                  aria-label={`Rename "${node.name}"`}
+                  title="Rename folder"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.85} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRequestDeleteFolder(node)}
+                  aria-label={`Delete "${node.name}"`}
+                  title="Delete folder"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface transition-colors cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+
+        {isConfirmingDelete && (
+          <div className="ml-5 my-1.5 rounded-xl border border-hairline bg-surface-subtle/80 p-3 space-y-2 text-xs">
+            <p className="text-ink">
+              Delete folder <span className="font-medium">{node.name}</span>?
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteFolder(node.path, 'move-to-root')}
+                className="px-2.5 py-1 rounded-lg font-medium border border-hairline bg-surface text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+              >
+                Keep notes
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteFolder(node.path, 'delete-notes')}
+                className="px-2.5 py-1 rounded-lg font-medium bg-rose-600/10 text-rose-600 dark:text-rose-400 hover:bg-rose-600/20 transition-colors cursor-pointer"
+              >
+                Delete folder &amp; notes
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteFolder(null)}
+                className="px-2 py-1 rounded-lg text-ink-muted hover:text-ink transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isExpanded && (
+          <div className="ml-3 pl-3.5 border-l border-hairline/70 space-y-0.5">
+            {isCreatingSubfolder && renderInlineNewFolderForm(`Subfolder in ${node.name}...`)}
+
+            {node.children.map((child) => renderFolderBranch(child))}
+
+            {node.notes.length > 0 && (
+              <div className="divide-y divide-hairline/60">
+                {node.notes.map((note) => renderNoteRow(note))}
+              </div>
+            )}
+
+            {!isCreatingSubfolder && node.children.length === 0 && node.notes.length === 0 && (
+              <p className="py-2 text-xs text-ink-muted italic">Empty folder</p>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const totalMatching = pinnedNotes.length + regularNotes.length;
+  const hasVisibleFolders = !isSearching && folderTree.folders.length > 0;
+  const hasAnyNotesOrFolders =
+    data.keepNotes.length > 0 || allFolders.length > 0 || creatingFolderParent !== undefined;
 
   return (
     <div className="space-y-6">
@@ -562,14 +984,25 @@ export function NotesView() {
           Notes
         </h1>
 
-        <button
-          type="button"
-          onClick={() => void handleCreateNote()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
-        >
-          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-          <span>New note</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => startCreateFolder(null)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary border border-hairline bg-surface hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+          >
+            <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />
+            <span>New folder</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCreateNote()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>New note</span>
+          </button>
+        </div>
       </header>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
@@ -624,7 +1057,7 @@ export function NotesView() {
         </div>
       </div>
 
-      {data.keepNotes.length === 0 ? (
+      {!hasAnyNotesOrFolders ? (
         <div className="py-8 space-y-4">
           <div className="flex items-center gap-3">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">
@@ -642,13 +1075,41 @@ export function NotesView() {
             <span>New note</span>
           </button>
         </div>
-      ) : totalMatching === 0 ? (
+      ) : isSearching ? (
+        totalMatching === 0 ? (
+          <p className="py-6 text-sm text-ink-muted">
+            No notes matching &ldquo;{searchQuery.trim()}&rdquo;.
+          </p>
+        ) : (
+          <div className="space-y-6">
+            {pinnedNotes.length > 0 && (
+              <section className="space-y-1">
+                <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                  Pinned
+                </h2>
+                <div className="divide-y divide-hairline/70">
+                  {pinnedNotes.map((note) => renderNoteRow(note, { showFolderBadge: true }))}
+                </div>
+              </section>
+            )}
+
+            {regularNotes.length > 0 && (
+              <section className="space-y-1">
+                {pinnedNotes.length > 0 && (
+                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                    Notes
+                  </h2>
+                )}
+                <div className="divide-y divide-hairline/70">
+                  {regularNotes.map((note) => renderNoteRow(note, { showFolderBadge: true }))}
+                </div>
+              </section>
+            )}
+          </div>
+        )
+      ) : totalMatching === 0 && !hasVisibleFolders && creatingFolderParent === undefined ? (
         <p className="py-6 text-sm text-ink-muted">
-          {searchQuery.trim() !== ''
-            ? `No notes matching "${searchQuery.trim()}".`
-            : noteFilter === 'daily'
-              ? 'No daily notes yet.'
-              : 'No standalone notes yet.'}
+          {noteFilter === 'daily' ? 'No daily notes yet.' : 'No standalone notes yet.'}
         </p>
       ) : (
         <div className="space-y-6">
@@ -658,20 +1119,33 @@ export function NotesView() {
                 Pinned
               </h2>
               <div className="divide-y divide-hairline/70">
-                {pinnedNotes.map(renderNoteRow)}
+                {pinnedNotes.map((note) => renderNoteRow(note, { showFolderBadge: true }))}
               </div>
             </section>
           )}
 
-          {regularNotes.length > 0 && (
+          {(hasVisibleFolders || creatingFolderParent === null) && (
             <section className="space-y-1">
-              {pinnedNotes.length > 0 && (
+              <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                Folders
+              </h2>
+              <div className="space-y-0.5">
+                {creatingFolderParent === null &&
+                  renderInlineNewFolderForm('Folder name (e.g. Projects or Work/Q4)...')}
+                {folderTree.folders.map((folderNode) => renderFolderBranch(folderNode))}
+              </div>
+            </section>
+          )}
+
+          {folderTree.rootNotes.length > 0 && (
+            <section className="space-y-1">
+              {(pinnedNotes.length > 0 || hasVisibleFolders || creatingFolderParent === null) && (
                 <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                   Notes
                 </h2>
               )}
               <div className="divide-y divide-hairline/70">
-                {regularNotes.map(renderNoteRow)}
+                {folderTree.rootNotes.map((note) => renderNoteRow(note))}
               </div>
             </section>
           )}

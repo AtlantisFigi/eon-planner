@@ -144,3 +144,19 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Configure PWA (`vite-plugin-pwa`, manifest, app icons, offline caching) for iOS/Android home screen install.
 - [x] Add Firebase Hosting config (`firebase.json`) and step-by-step deploy instructions for the free Spark Plan.
 - [x] Verify build & commit (`feat(step-7): ...`).
+
+### Step 8 — Nested Folders in Notes
+- [x] Add `folder?: string` to `KeepNote` and `noteFolders: string[]` to `PlannerData`, with full support in `LocalStorageProvider`, `FirebaseStorageProvider`, and JSON backup/restore.
+- [x] Build a calm, collapsible nested folder tree in `NotesView` (create folder/subfolder, inline rename, safe delete with move-to-root or delete-notes choice, move notes between folders, and cross-folder search with folder badges).
+- [x] Allow moving the currently open note between folders from `NoteEditor`.
+- [x] Verify build & commit (`feat(step-8): ...`).
+
+### Step 9 — Notes Graph View (Connected Web)
+- [ ] Add a `List | Graph` toggle in `NotesView` powered by `d3-force` on HTML5 Canvas matching the paper-first light/dark aesthetic.
+- [ ] Support `All | Notes | Daily` filtering, an orphan-notes toggle, search highlighting (dim non-matches), zoom/pan/drag, hover highlighting, and click-to-preview bar with `Open note` action (double-click opens directly).
+- [ ] Verify build & commit (`feat(step-9): ...`).
+
+### Step 10 — Obsidian Vault Import & Export
+- [ ] Add **Obsidian** import/export section in `SettingsView`: import a folder (`webkitdirectory`), `.md` files, or `.zip`; export all notes + folder tree to a `.zip` vault.
+- [ ] Convert `[[Title]]` / `[[Title|alias]]` ↔ `@Title` on import/export, map `YYYY-MM-DD.md` to Daily Notes, ignore `.obsidian/` and `.trash/`, preserve YAML frontmatter invisibly (`frontmatter?: string`) for lossless round-trips, and show a pre-import preview with skip/overwrite conflict options.
+- [ ] Verify build & commit (`feat(step-10): ...`).

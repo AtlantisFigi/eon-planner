@@ -22,6 +22,7 @@ import type {
 import { DEFAULT_PREFERENCES } from './defaults';
 import { STORAGE_KEYS } from './LocalStorageProvider';
 import type { StorageProvider } from './StorageProvider';
+import { normalizeFolderList } from '../utils/noteFolders';
 
 const BATCH_LIMIT = 450;
 
@@ -59,6 +60,16 @@ function normalizePreferences(raw: unknown): Preferences {
   return { ...DEFAULT_PREFERENCES };
 }
 
+function normalizeNoteFoldersDoc(raw: unknown): string[] {
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+    const folders = (raw as { folders?: unknown }).folders;
+    if (Array.isArray(folders)) {
+      return normalizeFolderList(folders.filter((item): item is string => typeof item === 'string'));
+    }
+  }
+  return [];
+}
+
 type BatchOp =
   | { type: 'set'; ref: DocumentReference; data: Record<string, unknown> }
   | { type: 'delete'; ref: DocumentReference };
@@ -69,6 +80,7 @@ export class FirebaseStorageProvider implements StorageProvider {
   private lastYearPlans = new Map<string, string>();
   private lastDailyNotes = new Map<string, string>();
   private lastKeepNotes = new Map<string, string>();
+  private lastNoteFoldersJson: string | null = null;
   private lastPreferencesJson: string | null = null;
 
   constructor(uid: string) {
@@ -189,13 +201,15 @@ export class FirebaseStorageProvider implements StorageProvider {
   }
 
   async loadAll(): Promise<PlannerData> {
-    const [tasksSnap, yearPlansSnap, dailyNotesSnap, keepNotesSnap, prefsSnap] = await Promise.all([
-      getDocs(this.userCollection('tasks')),
-      getDocs(this.userCollection('yearPlans')),
-      getDocs(this.userCollection('dailyNotes')),
-      getDocs(this.userCollection('keepNotes')),
-      getDoc(this.userDoc('meta', 'preferences')),
-    ]);
+    const [tasksSnap, yearPlansSnap, dailyNotesSnap, keepNotesSnap, noteFoldersSnap, prefsSnap] =
+      await Promise.all([
+        getDocs(this.userCollection('tasks')),
+        getDocs(this.userCollection('yearPlans')),
+        getDocs(this.userCollection('dailyNotes')),
+        getDocs(this.userCollection('keepNotes')),
+        getDoc(this.userDoc('meta', 'noteFolders')),
+        getDoc(this.userDoc('meta', 'preferences')),
+      ]);
 
     const tasks: Task[] = [];
     this.lastTasks.clear();
@@ -231,6 +245,11 @@ export class FirebaseStorageProvider implements StorageProvider {
       this.lastKeepNotes.set(note.id, JSON.stringify(note));
     }
 
+    const noteFolders = normalizeNoteFoldersDoc(
+      noteFoldersSnap.exists() ? noteFoldersSnap.data() : undefined,
+    );
+    this.lastNoteFoldersJson = noteFoldersSnap.exists() ? JSON.stringify(noteFolders) : null;
+
     const preferences = normalizePreferences(prefsSnap.exists() ? prefsSnap.data() : undefined);
     this.lastPreferencesJson = prefsSnap.exists() ? JSON.stringify(preferences) : null;
     mirrorPreferencesLocally(preferences);
@@ -240,6 +259,7 @@ export class FirebaseStorageProvider implements StorageProvider {
       yearPlans,
       dailyNotes,
       keepNotes,
+      noteFolders,
       preferences,
     };
   }
@@ -286,6 +306,16 @@ export class FirebaseStorageProvider implements StorageProvider {
     this.lastDailyNotes = dailySync.nextCache;
   }
 
+  async saveNoteFolders(noteFolders: string[]): Promise<void> {
+    const normalized = normalizeFolderList(noteFolders);
+    const json = JSON.stringify(normalized);
+    if (this.lastNoteFoldersJson === json) {
+      return;
+    }
+    await setDoc(this.userDoc('meta', 'noteFolders'), { folders: normalized });
+    this.lastNoteFoldersJson = json;
+  }
+
   async savePreferences(preferences: Preferences): Promise<void> {
     const cleaned = stripUndefined(preferences);
     mirrorPreferencesLocally(cleaned);
@@ -306,6 +336,7 @@ export class FirebaseStorageProvider implements StorageProvider {
       this.saveYearPlans(data.yearPlans),
       this.saveDailyNotes(data.dailyNotes),
       this.saveKeepNotes(data.keepNotes),
+      this.saveNoteFolders(data.noteFolders),
       this.savePreferences(data.preferences),
     ]);
   }
@@ -325,6 +356,7 @@ export class FirebaseStorageProvider implements StorageProvider {
       yearPlans: [],
       dailyNotes: {},
       keepNotes: [],
+      noteFolders: [],
       preferences: { ...DEFAULT_PREFERENCES },
     };
 
@@ -333,6 +365,7 @@ export class FirebaseStorageProvider implements StorageProvider {
       yearPlans: false,
       dailyNotes: false,
       keepNotes: false,
+      noteFolders: false,
       preferences: false,
     };
 
@@ -342,6 +375,7 @@ export class FirebaseStorageProvider implements StorageProvider {
         ready.yearPlans &&
         ready.dailyNotes &&
         ready.keepNotes &&
+        ready.noteFolders &&
         ready.preferences
       ) {
         onData({
@@ -349,6 +383,7 @@ export class FirebaseStorageProvider implements StorageProvider {
           yearPlans: state.yearPlans,
           dailyNotes: state.dailyNotes,
           keepNotes: state.keepNotes,
+          noteFolders: state.noteFolders,
           preferences: state.preferences,
         });
       }
@@ -412,6 +447,14 @@ export class FirebaseStorageProvider implements StorageProvider {
       emitIfReady();
     });
 
+    const unsubNoteFolders = onSnapshot(this.userDoc('meta', 'noteFolders'), (docSnap) => {
+      const folders = normalizeNoteFoldersDoc(docSnap.exists() ? docSnap.data() : undefined);
+      this.lastNoteFoldersJson = docSnap.exists() ? JSON.stringify(folders) : null;
+      state.noteFolders = folders;
+      ready.noteFolders = true;
+      emitIfReady();
+    });
+
     const unsubPrefs = onSnapshot(this.userDoc('meta', 'preferences'), (docSnap) => {
       const prefs = normalizePreferences(docSnap.exists() ? docSnap.data() : undefined);
       this.lastPreferencesJson = docSnap.exists() ? JSON.stringify(prefs) : null;
@@ -426,6 +469,7 @@ export class FirebaseStorageProvider implements StorageProvider {
       unsubYearPlans();
       unsubDailyNotes();
       unsubKeepNotes();
+      unsubNoteFolders();
       unsubPrefs();
     };
   }

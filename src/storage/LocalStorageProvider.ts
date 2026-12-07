@@ -9,12 +9,14 @@ import type {
 } from '../types/planner';
 import type { StorageProvider } from './StorageProvider';
 import { DEFAULT_PREFERENCES } from './defaults';
+import { normalizeFolderList } from '../utils/noteFolders';
 
 export const STORAGE_KEYS = {
   tasks: 'planner:v1:tasks',
   yearPlans: 'planner:v1:yearPlans',
   dailyNotes: 'planner:v1:dailyNotes',
   keepNotes: 'planner:v1:keepNotes',
+  noteFolders: 'planner:v1:noteFolders',
   preferences: 'planner:v1:preferences',
 } as const;
 
@@ -44,6 +46,7 @@ export class LocalStorageProvider implements StorageProvider {
     const rawYearPlans = readJson<unknown>(STORAGE_KEYS.yearPlans, []);
     const rawDailyNotes = readJson<unknown>(STORAGE_KEYS.dailyNotes, {});
     const rawKeepNotes = readJson<unknown>(STORAGE_KEYS.keepNotes, []);
+    const rawNoteFolders = readJson<unknown>(STORAGE_KEYS.noteFolders, []);
 
     const rawPreferences = readJson<unknown>(STORAGE_KEYS.preferences, {});
     const preferences: Preferences = {
@@ -55,6 +58,10 @@ export class LocalStorageProvider implements StorageProvider {
       ? (rawTasks as Task[]).filter((task) => typeof task?.date === 'string')
       : [];
 
+    const noteFolders = Array.isArray(rawNoteFolders)
+      ? normalizeFolderList(rawNoteFolders.filter((item): item is string => typeof item === 'string'))
+      : [];
+
     return {
       tasks,
       yearPlans: Array.isArray(rawYearPlans) ? (rawYearPlans as YearPlan[]) : [],
@@ -62,6 +69,7 @@ export class LocalStorageProvider implements StorageProvider {
         ? (rawDailyNotes as Record<string, DailyNote>)
         : {},
       keepNotes: Array.isArray(rawKeepNotes) ? (rawKeepNotes as KeepNote[]) : [],
+      noteFolders,
       preferences,
     };
   }
@@ -97,6 +105,10 @@ export class LocalStorageProvider implements StorageProvider {
     writeJson(STORAGE_KEYS.dailyNotes, dailyNotes);
   }
 
+  async saveNoteFolders(noteFolders: string[]): Promise<void> {
+    writeJson(STORAGE_KEYS.noteFolders, normalizeFolderList(noteFolders));
+  }
+
   async savePreferences(preferences: Preferences): Promise<void> {
     writeJson(STORAGE_KEYS.preferences, preferences);
   }
@@ -107,6 +119,7 @@ export class LocalStorageProvider implements StorageProvider {
       this.saveYearPlans(data.yearPlans),
       this.saveDailyNotes(data.dailyNotes),
       this.saveKeepNotes(data.keepNotes),
+      this.saveNoteFolders(data.noteFolders),
       this.savePreferences(data.preferences),
     ]);
   }

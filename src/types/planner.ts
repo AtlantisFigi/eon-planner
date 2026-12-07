@@ -55,6 +55,7 @@ export interface KeepNote {
   checklistItems?: KeepNoteChecklistItem[];
   color: string;
   pinned: boolean;
+  folder?: string;
   dailyDate?: string;
   createdAt: string;
   updatedAt: string;
@@ -74,6 +75,7 @@ export interface PlannerData {
   yearPlans: YearPlan[];
   dailyNotes: Record<string, DailyNote>;
   keepNotes: KeepNote[];
+  noteFolders: string[];
   preferences: Preferences;
 }
 

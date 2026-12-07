@@ -26,6 +26,13 @@ import type {
 } from '../types/planner';
 import { mergePlannerData, syncDailyAndKeepNotes } from '../utils/backup';
 import { createId, getTodayKey } from '../utils/date';
+import {
+  getParentFolder,
+  isFolderOrDescendant,
+  normalizeFolderList,
+  normalizeFolderPath,
+  renameFolderPath,
+} from '../utils/noteFolders';
 import { replaceMentionTitleInText } from '../utils/noteMentions';
 
 export interface CreateTaskInput {
@@ -106,13 +113,19 @@ interface PlannerContextValue {
   ) => Promise<void>;
   deleteYearPlan: (id: string) => Promise<void>;
   reorderYearPlans: (year: number, orderedIds: string[]) => Promise<void>;
-  addNote: (initial?: { title?: string; content?: string }) => Promise<KeepNote>;
+  addNote: (initial?: { title?: string; content?: string; folder?: string }) => Promise<KeepNote>;
   updateNote: (
     id: string,
-    patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>,
+    patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned' | 'folder'>>,
   ) => Promise<void>;
   deleteNote: (id: string) => Promise<void>;
   restoreNote: (note: KeepNote, dailyNote?: DailyNote) => Promise<void>;
+  createNoteFolder: (folderPath: string) => Promise<string | null>;
+  renameNoteFolder: (oldPath: string, newPath: string) => Promise<string | null>;
+  deleteNoteFolder: (
+    folderPath: string,
+    mode: 'move-to-root' | 'delete-notes',
+  ) => Promise<void>;
   exportBackup: () => Promise<PlannerBackup>;
   importBackup: (incoming: PlannerData, mode: 'merge' | 'replace') => Promise<PlannerData>;
 }
@@ -732,8 +745,9 @@ export function PlannerProvider({
   );
 
   const addNote = useCallback(
-    async (initial?: { title?: string; content?: string }): Promise<KeepNote> => {
+    async (initial?: { title?: string; content?: string; folder?: string }): Promise<KeepNote> => {
       const now = new Date().toISOString();
+      const normalizedFolder = normalizeFolderPath(initial?.folder);
       const newNote: KeepNote = {
         id: createId('note'),
         title: initial?.title ?? '',
@@ -741,17 +755,37 @@ export function PlannerProvider({
         content: initial?.content ?? '',
         color: 'default',
         pinned: false,
+        ...(normalizedFolder ? { folder: normalizedFolder } : {}),
         createdAt: now,
         updatedAt: now,
       };
-      await commitNotes([newNote, ...dataRef.current.keepNotes]);
+      const nextNotes = [newNote, ...dataRef.current.keepNotes];
+      if (normalizedFolder && !dataRef.current.noteFolders.includes(normalizedFolder)) {
+        const nextFolders = normalizeFolderList([...dataRef.current.noteFolders, normalizedFolder]);
+        const nextData: PlannerData = {
+          ...dataRef.current,
+          keepNotes: nextNotes,
+          noteFolders: nextFolders,
+        };
+        dataRef.current = nextData;
+        setData(nextData);
+        await Promise.all([
+          storage.saveKeepNotes(nextNotes),
+          storage.saveNoteFolders(nextFolders),
+        ]);
+        return newNote;
+      }
+      await commitNotes(nextNotes);
       return newNote;
     },
-    [commitNotes],
+    [commitNotes, storage],
   );
 
   const updateNote = useCallback(
-    async (id: string, patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned'>>) => {
+    async (
+      id: string,
+      patch: Partial<Pick<KeepNote, 'title' | 'content' | 'pinned' | 'folder'>>,
+    ) => {
       const now = new Date().toISOString();
       const currentNotes = dataRef.current.keepNotes;
       const target = currentNotes.find((note) => note.id === id);
@@ -768,15 +802,25 @@ export function PlannerProvider({
         }
       }
 
-      let nextNotes = currentNotes.map((note) =>
-        note.id === id
-          ? {
-              ...note,
-              ...patch,
-              updatedAt: now,
-            }
-          : note,
-      );
+      const hasFolderPatch = 'folder' in patch;
+      const normalizedPatchFolder = hasFolderPatch ? normalizeFolderPath(patch.folder) : undefined;
+
+      let nextNotes = currentNotes.map((note) => {
+        if (note.id !== id) return note;
+        const updated: KeepNote = {
+          ...note,
+          ...patch,
+          updatedAt: now,
+        };
+        if (hasFolderPatch) {
+          if (normalizedPatchFolder) {
+            updated.folder = normalizedPatchFolder;
+          } else {
+            delete updated.folder;
+          }
+        }
+        return updated;
+      });
       const nextDailyNotes: Record<string, DailyNote> = { ...dataRef.current.dailyNotes };
       let nextTasks = dataRef.current.tasks;
       let dailyNotesChanged = false;
@@ -858,9 +902,17 @@ export function PlannerProvider({
         });
       }
 
+      let nextNoteFolders = dataRef.current.noteFolders;
+      let foldersChanged = false;
+      if (normalizedPatchFolder && !nextNoteFolders.includes(normalizedPatchFolder)) {
+        nextNoteFolders = normalizeFolderList([...nextNoteFolders, normalizedPatchFolder]);
+        foldersChanged = true;
+      }
+
       const nextData: PlannerData = {
         ...dataRef.current,
         keepNotes: nextNotes,
+        ...(foldersChanged ? { noteFolders: nextNoteFolders } : {}),
         ...(dailyNotesChanged ? { dailyNotes: nextDailyNotes } : {}),
         ...(tasksChanged ? { tasks: nextTasks } : {}),
       };
@@ -872,6 +924,9 @@ export function PlannerProvider({
           ? storage.saveKeepAndDailyNotes(nextNotes, nextDailyNotes)
           : storage.saveKeepNotes(nextNotes),
       ];
+      if (foldersChanged) {
+        writes.push(storage.saveNoteFolders(nextNoteFolders));
+      }
       if (tasksChanged) {
         writes.push(storage.saveTasks(nextTasks));
       }
@@ -945,6 +1000,145 @@ export function PlannerProvider({
     [commitNotes, storage],
   );
 
+  const createNoteFolder = useCallback(
+    async (folderPath: string): Promise<string | null> => {
+      const normalized = normalizeFolderPath(folderPath);
+      if (!normalized) return null;
+
+      const nextFolders = normalizeFolderList([...dataRef.current.noteFolders, normalized]);
+      const nextData: PlannerData = {
+        ...dataRef.current,
+        noteFolders: nextFolders,
+      };
+      dataRef.current = nextData;
+      setData(nextData);
+      await storage.saveNoteFolders(nextFolders);
+      return normalized;
+    },
+    [storage],
+  );
+
+  const renameNoteFolder = useCallback(
+    async (oldPath: string, newPath: string): Promise<string | null> => {
+      const normOld = normalizeFolderPath(oldPath);
+      const normNew = normalizeFolderPath(newPath);
+      if (!normOld || !normNew) return null;
+      if (normOld === normNew) return normNew;
+      if (isFolderOrDescendant(normNew, normOld)) {
+        return null;
+      }
+
+      const now = new Date().toISOString();
+      const nextFolders = normalizeFolderList([
+        ...dataRef.current.noteFolders.map((folder) =>
+          isFolderOrDescendant(folder, normOld)
+            ? renameFolderPath(folder, normOld, normNew)
+            : folder,
+        ),
+        normNew,
+      ]);
+
+      let notesChanged = false;
+      const nextNotes = dataRef.current.keepNotes.map((note) => {
+        if (!note.folder || !isFolderOrDescendant(note.folder, normOld)) {
+          return note;
+        }
+        notesChanged = true;
+        return {
+          ...note,
+          folder: renameFolderPath(note.folder, normOld, normNew),
+          updatedAt: now,
+        };
+      });
+
+      const nextData: PlannerData = {
+        ...dataRef.current,
+        noteFolders: nextFolders,
+        ...(notesChanged ? { keepNotes: nextNotes } : {}),
+      };
+      dataRef.current = nextData;
+      setData(nextData);
+
+      const writes: Promise<void>[] = [storage.saveNoteFolders(nextFolders)];
+      if (notesChanged) {
+        writes.push(storage.saveKeepNotes(nextNotes));
+      }
+      await Promise.all(writes);
+      return normNew;
+    },
+    [storage],
+  );
+
+  const deleteNoteFolder = useCallback(
+    async (folderPath: string, mode: 'move-to-root' | 'delete-notes') => {
+      const normTarget = normalizeFolderPath(folderPath);
+      if (!normTarget) return;
+
+      const now = new Date().toISOString();
+      const parentFolder = getParentFolder(normTarget);
+      const nextFolders = dataRef.current.noteFolders.filter(
+        (folder) => !isFolderOrDescendant(folder, normTarget),
+      );
+
+      let nextNotes = dataRef.current.keepNotes;
+      const nextDailyNotes = { ...dataRef.current.dailyNotes };
+      let notesChanged = false;
+      let dailyNotesChanged = false;
+
+      if (mode === 'move-to-root') {
+        nextNotes = dataRef.current.keepNotes.map((note) => {
+          if (!note.folder || !isFolderOrDescendant(note.folder, normTarget)) {
+            return note;
+          }
+          notesChanged = true;
+          const updated: KeepNote = { ...note, updatedAt: now };
+          if (parentFolder) {
+            updated.folder = parentFolder;
+          } else {
+            delete updated.folder;
+          }
+          return updated;
+        });
+      } else {
+        const deletedIds = new Set<string>();
+        nextNotes = dataRef.current.keepNotes.filter((note) => {
+          if (!note.folder || !isFolderOrDescendant(note.folder, normTarget)) {
+            return true;
+          }
+          notesChanged = true;
+          deletedIds.add(note.id);
+          const linkedDate = getLinkedDailyDate(note);
+          if (linkedDate && linkedDate in nextDailyNotes) {
+            delete nextDailyNotes[linkedDate];
+            dailyNotesChanged = true;
+          }
+          return false;
+        });
+        if (deletedIds.size > 0) {
+          setActiveNoteId((prev) => (prev && deletedIds.has(prev) ? null : prev));
+        }
+      }
+
+      const nextData: PlannerData = {
+        ...dataRef.current,
+        noteFolders: nextFolders,
+        ...(notesChanged ? { keepNotes: nextNotes } : {}),
+        ...(dailyNotesChanged ? { dailyNotes: nextDailyNotes } : {}),
+      };
+      dataRef.current = nextData;
+      setData(nextData);
+
+      const writes: Promise<void>[] = [storage.saveNoteFolders(nextFolders)];
+      if (dailyNotesChanged) {
+        writes.push(storage.saveKeepAndDailyNotes(nextNotes, nextDailyNotes));
+      } else if (notesChanged) {
+        writes.push(storage.saveKeepNotes(nextNotes));
+      }
+      await Promise.all(writes);
+    },
+    [storage],
+  );
+
   const exportBackup = useCallback(async (): Promise<PlannerBackup> => {
     return storage.exportBackup();
   }, [storage]);
@@ -1013,6 +1207,9 @@ export function PlannerProvider({
         updateNote,
         deleteNote,
         restoreNote,
+        createNoteFolder,
+        renameNoteFolder,
+        deleteNoteFolder,
         exportBackup,
         importBackup,
       }}

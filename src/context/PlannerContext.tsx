@@ -354,7 +354,16 @@ export function PlannerProvider({
   }, [storage]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', data.preferences.theme === 'dark');
+    const mode = data.preferences.theme;
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const isDark = mode === 'dark' || (mode === 'system' && mql.matches);
+      document.documentElement.classList.toggle('dark', isDark);
+    };
+    apply();
+    if (mode !== 'system') return;
+    mql.addEventListener('change', apply);
+    return () => mql.removeEventListener('change', apply);
   }, [data.preferences.theme]);
 
   const commitTasks = useCallback(

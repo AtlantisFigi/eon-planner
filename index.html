@@ -23,7 +23,9 @@
         var raw = localStorage.getItem('planner:v1:preferences');
         if (raw) {
           var prefs = JSON.parse(raw);
-          if (prefs && prefs.theme === 'dark') {
+          var isSystemDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (prefs && (prefs.theme === 'dark' || (prefs.theme === 'system' && isSystemDark))) {
             document.documentElement.classList.add('dark');
           }
         }

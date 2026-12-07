@@ -11,6 +11,8 @@ interface MiniCalendarPopoverProps {
   weekStartsOnMonday: boolean;
   onSelectDate: (date: string) => void;
   onClose: () => void;
+  inline?: boolean;
+  minDate?: string;
 }
 
 export function MiniCalendarPopover({
@@ -19,20 +21,22 @@ export function MiniCalendarPopover({
   weekStartsOnMonday,
   onSelectDate,
   onClose,
+  inline = false,
+  minDate,
 }: MiniCalendarPopoverProps) {
-  const initial = parseDateKey(selectedDate);
+  const initial = parseDateKey(selectedDate || todayKey);
   const [view, setView] = useState<{ year: number; monthIndex: number }>({
     year: initial.getFullYear(),
     monthIndex: initial.getMonth(),
   });
 
   useEffect(() => {
-    const parsed = parseDateKey(selectedDate);
+    const parsed = parseDateKey(selectedDate || todayKey);
     setView({
       year: parsed.getFullYear(),
       monthIndex: parsed.getMonth(),
     });
-  }, [selectedDate]);
+  }, [selectedDate, todayKey]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -61,7 +65,11 @@ export function MiniCalendarPopover({
     <div
       role="dialog"
       aria-label="Choose date"
-      className="absolute left-0 top-full mt-2 z-40 w-72 rounded-2xl border border-hairline bg-surface p-3.5 shadow-lg"
+      className={
+        inline
+          ? 'mt-2 w-full rounded-2xl border border-hairline bg-canvas p-3'
+          : 'absolute left-0 top-full mt-2 z-40 w-72 rounded-2xl border border-hairline bg-surface p-3.5 shadow-lg'
+      }
     >
       <div className="flex items-center justify-between mb-3">
         <button
@@ -102,24 +110,28 @@ export function MiniCalendarPopover({
         {days.map((day) => {
           const isSelected = day.dateKey === selectedDate;
           const isToday = day.dateKey === todayKey;
+          const isDisabled = Boolean(minDate && day.dateKey < minDate);
 
           return (
             <button
               key={day.dateKey}
               type="button"
+              disabled={isDisabled}
               onClick={() => {
                 onSelectDate(day.dateKey);
                 onClose();
               }}
               aria-current={isSelected ? 'date' : undefined}
-              className={`h-9 sm:h-8 w-full rounded-lg text-xs tabular-nums transition-colors cursor-pointer ${
-                isSelected
-                  ? 'bg-accent-solid text-accent-on-solid font-medium'
-                  : isToday
-                    ? 'text-accent font-semibold ring-1 ring-accent/40 hover:bg-accent-soft/60'
-                    : day.inCurrentMonth
-                      ? 'text-ink hover:bg-surface-subtle'
-                      : 'text-ink-muted/50 hover:bg-surface-subtle/60'
+              className={`h-9 sm:h-8 w-full rounded-lg text-xs tabular-nums transition-colors ${
+                isDisabled
+                  ? 'text-ink-muted/30 cursor-not-allowed'
+                  : isSelected
+                    ? 'bg-accent-solid text-accent-on-solid font-medium cursor-pointer'
+                    : isToday
+                      ? 'text-accent font-semibold ring-1 ring-accent/40 hover:bg-accent-soft/60 cursor-pointer'
+                      : day.inCurrentMonth
+                        ? 'text-ink hover:bg-surface-subtle cursor-pointer'
+                        : 'text-ink-muted/50 hover:bg-surface-subtle/60 cursor-pointer'
               }`}
             >
               {day.dayNumber}

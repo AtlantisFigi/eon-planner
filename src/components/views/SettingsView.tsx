@@ -371,6 +371,7 @@ export function SettingsView() {
             options={[
               { value: 'light', label: 'Light' },
               { value: 'dark', label: 'Dark' },
+              { value: 'system', label: 'System' },
             ]}
           />
         </section>
@@ -560,14 +561,14 @@ export function SettingsView() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => void handleExport()}
               disabled={isExporting || isImporting}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-solid text-accent-on-solid text-sm font-medium hover:bg-accent-solid-hover disabled:opacity-50 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-accent-solid text-accent-on-solid text-sm font-medium hover:bg-accent-solid-hover disabled:opacity-50 transition-colors cursor-pointer"
             >
-              <Download className="h-4 w-4" strokeWidth={1.85} />
+              <Download className="h-4 w-4 shrink-0" strokeWidth={1.85} />
               <span>{isExporting ? 'Exporting...' : 'Export JSON'}</span>
             </button>
 
@@ -575,9 +576,9 @@ export function SettingsView() {
               type="button"
               onClick={handleImportButtonClick}
               disabled={isExporting || isImporting}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-hairline bg-surface-subtle text-sm font-medium text-ink hover:bg-canvas disabled:opacity-50 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-hairline bg-surface-subtle text-sm font-medium text-ink hover:bg-canvas disabled:opacity-50 transition-colors cursor-pointer"
             >
-              <Upload className="h-4 w-4 text-accent" strokeWidth={1.85} />
+              <Upload className="h-4 w-4 text-accent shrink-0" strokeWidth={1.85} />
               <span>Import JSON</span>
             </button>
 

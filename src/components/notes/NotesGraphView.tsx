@@ -460,11 +460,17 @@ export const NotesGraphView = forwardRef<NotesGraphViewHandle, NotesGraphViewPro
     );
 
     useEffect(() => {
-      const id = window.requestAnimationFrame(() => {
-        paletteRef.current = readCanvasPalette();
-        scheduleDraw();
-      });
-      return () => window.cancelAnimationFrame(id);
+      const syncPalette = () => {
+        window.requestAnimationFrame(() => {
+          paletteRef.current = readCanvasPalette();
+          scheduleDraw();
+        });
+      };
+      syncPalette();
+      if (theme !== 'system') return;
+      const mql = window.matchMedia('(prefers-color-scheme: dark)');
+      mql.addEventListener('change', syncPalette);
+      return () => mql.removeEventListener('change', syncPalette);
     }, [theme, scheduleDraw]);
 
     useEffect(() => {

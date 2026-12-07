@@ -353,6 +353,8 @@ export function CommandPalette() {
               <div className="flex items-start gap-2.5 min-w-0 flex-1">
                 <button
                   type="button"
+                  role="checkbox"
+                  aria-checked={entry.completed}
                   onClick={(e) => {
                     e.stopPropagation();
                     void toggleTaskCompleted(entry.task.id, entry.occurrenceDate);
@@ -681,7 +683,7 @@ export function CommandPalette() {
                 if (chosen) void chosen.onSelect();
               }
             }}
-            placeholder="Search tasks, events, notes, or jump to a date..."
+            placeholder="Search tasks, notes, or jump to a date..."
             aria-label="Search or quick capture"
             className="flex-1 min-w-0 bg-transparent text-sm sm:text-[15px] text-ink placeholder:text-ink-muted/80 focus:outline-none"
           />
@@ -793,7 +795,7 @@ export function CommandPalette() {
                 <li>
                   • Click the circle next to any task result to check it off right here.
                 </li>
-                <li>
+                <li className="hidden sm:list-item">
                   • Shortcuts: <span className="font-medium text-ink">⌘K / Ctrl K</span> toggle ·{' '}
                   <span className="font-medium text-ink">↑↓</span> navigate ·{' '}
                   <span className="font-medium text-ink">↵</span> open ·{' '}

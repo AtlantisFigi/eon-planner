@@ -1,13 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Repeat, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Calendar as CalendarIcon, Repeat, Trash2, X } from 'lucide-react';
 import {
   usePlanner,
   type CreateTaskInput,
   type UpdateTaskPatch,
 } from '../../context/PlannerContext';
 import type { RecurrenceFrequency, RecurrenceRule, Task } from '../../types/planner';
-import { addDays, formatDuration, minutesToTime, timeToMinutes } from '../../utils/date';
+import {
+  addDays,
+  formatDuration,
+  formatShortDate,
+  minutesToTime,
+  timeToMinutes,
+} from '../../utils/date';
 import { MentionTextarea } from '../notes/MentionTextarea';
+import { MiniCalendarPopover } from './MiniCalendarPopover';
 
 const REPEAT_OPTIONS: { value: 'none' | RecurrenceFrequency; label: string }[] = [
   { value: 'none', label: 'None' },
@@ -71,7 +78,10 @@ export function TaskEditModal({
     task?.recurrence?.frequency ?? 'none',
   );
   const [endDate, setEndDate] = useState<string>(task?.recurrence?.endDate ?? '');
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [endDatePickerOpen, setEndDatePickerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const weekStartsOnMonday = data.preferences.weekStartsOnMonday;
 
   const computedDurationMinutes =
     kind === 'event' && startTime && endTime
@@ -104,12 +114,20 @@ export function TaskEditModal({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (datePickerOpen) {
+          setDatePickerOpen(false);
+          return;
+        }
+        if (endDatePickerOpen) {
+          setEndDatePickerOpen(false);
+          return;
+        }
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, datePickerOpen, endDatePickerOpen]);
 
   const tomorrowKey = addDays(todayKey, 1);
 
@@ -284,7 +302,10 @@ export function TaskEditModal({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setDate(todayKey)}
+                onClick={() => {
+                  setDate(todayKey);
+                  setDatePickerOpen(false);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                   date === todayKey
                     ? 'bg-accent-soft text-accent border-accent/30'
@@ -295,7 +316,10 @@ export function TaskEditModal({
               </button>
               <button
                 type="button"
-                onClick={() => setDate(tomorrowKey)}
+                onClick={() => {
+                  setDate(tomorrowKey);
+                  setDatePickerOpen(false);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                   date === tomorrowKey
                     ? 'bg-accent-soft text-accent border-accent/30'
@@ -304,27 +328,46 @@ export function TaskEditModal({
               >
                 Tomorrow
               </button>
-              <input
-                type="date"
+              <button
+                type="button"
                 aria-label="Pick a specific date"
-                value={date}
-                onChange={(e) => {
-                  if (e.target.value) setDate(e.target.value);
+                aria-expanded={datePickerOpen}
+                onClick={() => {
+                  setEndDatePickerOpen(false);
+                  setDatePickerOpen((prev) => !prev);
                 }}
-                className="rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:border-accent"
-              />
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                  datePickerOpen || (date !== todayKey && date !== tomorrowKey)
+                    ? 'border-accent/40 bg-accent-soft/50 text-accent font-medium'
+                    : 'border-hairline bg-canvas text-ink hover:bg-surface-subtle'
+                }`}
+              >
+                <CalendarIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} />
+                <span className="tabular-nums">{formatShortDate(date)}</span>
+              </button>
             </div>
+
+            {datePickerOpen && (
+              <MiniCalendarPopover
+                inline
+                selectedDate={date}
+                todayKey={todayKey}
+                weekStartsOnMonday={weekStartsOnMonday}
+                onSelectDate={(nextDate) => setDate(nextDate)}
+                onClose={() => setDatePickerOpen(false)}
+              />
+            )}
           </div>
 
           <div className="space-y-2">
             <span className="block text-xs font-medium text-ink-secondary">Repeat</span>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-5 sm:flex sm:flex-wrap gap-1.5">
               {REPEAT_OPTIONS.map((option) => (
                 <button
                   key={option.value}
                   type="button"
                   onClick={() => setFrequency(option.value)}
-                  className={`px-2.5 py-1 rounded-lg text-xs border transition-colors cursor-pointer ${
+                  className={`px-1 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs text-center border transition-colors cursor-pointer truncate ${
                     frequency === option.value
                       ? 'bg-accent-soft text-accent border-accent/30 font-medium'
                       : 'bg-surface-subtle text-ink-secondary border-hairline hover:text-ink'
@@ -338,31 +381,54 @@ export function TaskEditModal({
             {frequency !== 'none' && (
               <div className="pt-1 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="repeat-end-date" className="text-xs text-ink-secondary">
+                  <span className="text-xs text-ink-secondary">
                     End date <span className="text-ink-muted">(optional)</span>
-                  </label>
+                  </span>
                   {endDate && (
                     <button
                       type="button"
-                      onClick={() => setEndDate('')}
+                      onClick={() => {
+                        setEndDate('');
+                        setEndDatePickerOpen(false);
+                      }}
                       className="text-[11px] font-medium text-accent hover:text-accent-hover cursor-pointer"
                     >
                       Clear
                     </button>
                   )}
                 </div>
-                <input
-                  id="repeat-end-date"
-                  type="date"
-                  min={date}
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className={`rounded-lg border bg-canvas px-2.5 py-1.5 text-xs text-ink focus:outline-none ${
+                <button
+                  type="button"
+                  aria-label="Pick recurrence end date"
+                  aria-expanded={endDatePickerOpen}
+                  onClick={() => {
+                    setDatePickerOpen(false);
+                    setEndDatePickerOpen((prev) => !prev);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border bg-canvas px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
                     isEndDateInvalid
-                      ? 'border-rose-500 focus:border-rose-500'
-                      : 'border-hairline focus:border-accent'
+                      ? 'border-rose-500 text-rose-600 dark:text-rose-400'
+                      : endDatePickerOpen
+                        ? 'border-accent text-accent'
+                        : 'border-hairline text-ink hover:bg-surface-subtle'
                   }`}
-                />
+                >
+                  <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-ink-muted" strokeWidth={1.85} />
+                  <span className="tabular-nums">
+                    {endDate ? formatShortDate(endDate) : 'No end date'}
+                  </span>
+                </button>
+                {endDatePickerOpen && (
+                  <MiniCalendarPopover
+                    inline
+                    selectedDate={endDate || date}
+                    todayKey={todayKey}
+                    minDate={date}
+                    weekStartsOnMonday={weekStartsOnMonday}
+                    onSelectDate={(nextEndDate) => setEndDate(nextEndDate)}
+                    onClose={() => setEndDatePickerOpen(false)}
+                  />
+                )}
                 {isEndDateInvalid && (
                   <p className="text-xs text-rose-600 dark:text-rose-400">
                     End date cannot be before start date.

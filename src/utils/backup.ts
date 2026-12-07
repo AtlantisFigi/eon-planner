@@ -344,7 +344,10 @@ function normalizePreferences(raw: unknown): Preferences | string {
   }
 
   return {
-    theme: raw.theme === 'dark' || raw.theme === 'light' ? raw.theme : DEFAULT_PREFERENCES.theme,
+    theme:
+      raw.theme === 'dark' || raw.theme === 'light' || raw.theme === 'system'
+        ? raw.theme
+        : DEFAULT_PREFERENCES.theme,
     weekStartsOnMonday:
       typeof raw.weekStartsOnMonday === 'boolean'
         ? raw.weekStartsOnMonday

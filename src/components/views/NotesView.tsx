@@ -1430,7 +1430,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
                 role="group"
                 ariaLabel="Filter notes"
                 size="sm"
-                className="w-full grid grid-cols-3"
+                fullWidth
                 options={FILTER_OPTIONS}
               />
             </div>
@@ -1487,18 +1487,19 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
                 Notes
               </h1>
 
-              <SegmentedControl
-                value={viewMode}
-                onChange={setViewMode}
-                role="group"
-                ariaLabel="Notes view mode"
-                size="sm"
-                className="hidden sm:inline-flex"
-                options={[
-                  { value: 'list', label: 'List', icon: List },
-                  { value: 'graph', label: 'Graph', icon: Network },
-                ]}
-              />
+              <div className="hidden sm:inline-flex">
+                <SegmentedControl
+                  value={viewMode}
+                  onChange={setViewMode}
+                  role="group"
+                  ariaLabel="Notes view mode"
+                  size="sm"
+                  options={[
+                    { value: 'list', label: 'List', icon: List },
+                    { value: 'graph', label: 'Graph', icon: Network },
+                  ]}
+                />
+              </div>
             </div>
 
             {/* Mobile compact actions */}

@@ -14,6 +14,7 @@ interface SegmentedControlProps<T extends string> {
   ariaLabel: string;
   role?: 'tablist' | 'radiogroup' | 'group';
   size?: 'sm' | 'md';
+  fullWidth?: boolean;
   fullWidthOnMobile?: boolean;
   className?: string;
 }
@@ -25,21 +26,30 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   role = 'group',
   size = 'md',
+  fullWidth = false,
   fullWidthOnMobile = false,
   className = '',
 }: SegmentedControlProps<T>) {
   const itemRole =
     role === 'tablist' ? 'tab' : role === 'radiogroup' ? 'radio' : undefined;
 
-  const containerLayout = fullWidthOnMobile
-    ? `grid sm:inline-grid ${
+  const containerLayout = fullWidth
+    ? `grid w-full ${
         options.length === 2
-          ? 'grid-cols-2 sm:min-w-[220px]'
+          ? 'grid-cols-2'
           : options.length === 3
-            ? 'grid-cols-3 sm:min-w-[280px]'
+            ? 'grid-cols-3'
             : 'grid-flow-col auto-cols-fr'
       }`
-    : 'inline-flex items-center';
+    : fullWidthOnMobile
+      ? `grid sm:inline-grid ${
+          options.length === 2
+            ? 'grid-cols-2 sm:min-w-[220px]'
+            : options.length === 3
+              ? 'grid-cols-3 sm:min-w-[280px]'
+              : 'grid-flow-col auto-cols-fr'
+        }`
+      : 'inline-flex items-center';
 
   const sizeClasses =
     size === 'sm'

@@ -13,6 +13,7 @@ import {
   List,
   Maximize2,
   Minus,
+  MoreHorizontal,
   Network,
   Pencil,
   Pin,
@@ -420,10 +421,13 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   const [renamingFolderPath, setRenamingFolderPath] = useState<string | null>(null);
   const [renameFolderDraft, setRenameFolderDraft] = useState('');
   const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<string | null>(null);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [openFolderMenuPath, setOpenFolderMenuPath] = useState<string | null>(null);
 
   const undoTimerRef = useRef<number | null>(null);
   const newFolderInputRef = useRef<HTMLInputElement | null>(null);
   const renameFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
   const graphRef = useRef<NotesGraphViewHandle | null>(null);
 
   const clearUndoTimer = () => {
@@ -447,6 +451,32 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
       renameFolderInputRef.current?.select();
     }
   }, [renamingFolderPath]);
+
+  useEffect(() => {
+    if (mobileSearchOpen) {
+      mobileSearchInputRef.current?.focus();
+    }
+  }, [mobileSearchOpen]);
+
+  useEffect(() => {
+    if (openFolderMenuPath === null) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-folder-menu]')) return;
+      setOpenFolderMenuPath(null);
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenFolderMenuPath(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openFolderMenuPath]);
 
   const activeNote = useMemo(
     () => (activeNoteId ? data.keepNotes.find((n) => n.id === activeNoteId) ?? null : null),
@@ -752,7 +782,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
           )}
         </button>
 
-        <div className="flex items-center gap-0.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
+        <div className="hidden sm:flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
           <FolderPickerPopover
             currentFolder={note.folder}
             folders={allFolders}
@@ -914,7 +944,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
                 </span>
               </button>
 
-              <div className="flex items-center gap-0.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
+              <div className="hidden sm:flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                 <button
                   type="button"
                   onClick={() => void handleCreateNote(node.path)}
@@ -951,6 +981,78 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
                 </button>
+              </div>
+
+              <div className="relative sm:hidden shrink-0" data-folder-menu>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenFolderMenuPath((prev) => (prev === node.path ? null : node.path))
+                  }
+                  aria-expanded={openFolderMenuPath === node.path}
+                  aria-haspopup="menu"
+                  aria-label={`Actions for folder "${node.name}"`}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                >
+                  <MoreHorizontal className="h-4 w-4" strokeWidth={1.85} />
+                </button>
+
+                {openFolderMenuPath === node.path && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-1 z-30 w-44 rounded-xl border border-hairline bg-surface shadow-lg py-1 text-xs"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenFolderMenuPath(null);
+                        void handleCreateNote(node.path);
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
+                      <span>New note</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenFolderMenuPath(null);
+                        startCreateFolder(node.path);
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                    >
+                      <FolderPlus className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.85} />
+                      <span>New subfolder</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenFolderMenuPath(null);
+                        startRenameFolder(node.path, node.name);
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.85} />
+                      <span>Rename</span>
+                    </button>
+                    <div className="my-1 border-t border-hairline" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenFolderMenuPath(null);
+                        handleRequestDeleteFolder(node);
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-rose-600 dark:text-rose-400 hover:bg-surface-subtle transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+                      <span>Delete folder</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -1016,9 +1118,9 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full">
       <div className="shrink-0 bg-canvas">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-6 sm:pt-10 pb-4 space-y-4">
-          <header className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-hairline">
-            <div className="flex items-center gap-3">
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-5 sm:pt-10 pb-3 sm:pb-4 space-y-3 sm:space-y-4">
+          <header className="flex items-center justify-between gap-2 pb-4 sm:pb-5 border-b border-hairline">
+            <div className="flex items-center gap-3 min-w-0">
               <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-ink">
                 Notes
               </h1>
@@ -1026,7 +1128,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
               <div
                 role="group"
                 aria-label="Notes view mode"
-                className="inline-flex items-center rounded-xl border border-hairline bg-surface-subtle p-0.5"
+                className="hidden sm:inline-flex items-center rounded-xl border border-hairline bg-surface-subtle p-0.5"
               >
                 <button
                   type="button"
@@ -1057,14 +1159,81 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            {/* Mobile compact actions */}
+            <div className="flex sm:hidden items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (mobileSearchOpen || searchQuery !== '') {
+                    setSearchQuery('');
+                    setMobileSearchOpen(false);
+                  } else {
+                    setMobileSearchOpen(true);
+                  }
+                }}
+                aria-pressed={mobileSearchOpen || searchQuery !== ''}
+                aria-label={mobileSearchOpen || searchQuery !== '' ? 'Close search' : 'Search notes'}
+                title="Search"
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                  mobileSearchOpen || searchQuery !== ''
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
+                }`}
+              >
+                <Search className="h-4 w-4" strokeWidth={1.85} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setViewMode((prev) => (prev === 'list' ? 'graph' : 'list'))}
+                aria-pressed={viewMode === 'graph'}
+                aria-label={viewMode === 'list' ? 'Switch to graph view' : 'Switch to list view'}
+                title={viewMode === 'list' ? 'Graph view' : 'List view'}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                  viewMode === 'graph'
+                    ? 'bg-surface-subtle text-accent border border-hairline'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
+                }`}
+              >
+                {viewMode === 'list' ? (
+                  <Network className="h-4 w-4" strokeWidth={1.85} />
+                ) : (
+                  <List className="h-4 w-4" strokeWidth={1.85} />
+                )}
+              </button>
+
               {viewMode === 'list' && (
                 <button
                   type="button"
                   onClick={() => startCreateFolder(null)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary border border-hairline bg-surface hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                  aria-label="New folder"
+                  title="New folder"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
                 >
-                  <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />
+                  <FolderPlus className="h-4 w-4" strokeWidth={1.85} />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleCreateNote()}
+                aria-label="New note"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 ml-0.5 rounded-lg text-xs font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span>New</span>
+              </button>
+            </div>
+
+            {/* Desktop actions */}
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
+              {viewMode === 'list' && (
+                <button
+                  type="button"
+                  onClick={() => startCreateFolder(null)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary border border-hairline bg-surface hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <FolderPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} />
                   <span>New folder</span>
                 </button>
               )}
@@ -1072,15 +1241,79 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
               <button
                 type="button"
                 onClick={() => void handleCreateNote()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                 <span>New note</span>
               </button>
             </div>
           </header>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          {/* Mobile expandable search + lightweight filter strip */}
+          <div className="sm:hidden space-y-2.5">
+            {(mobileSearchOpen || searchQuery !== '') && (
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
+                  strokeWidth={1.85}
+                />
+                <input
+                  ref={mobileSearchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setSearchQuery('');
+                      setMobileSearchOpen(false);
+                    }
+                  }}
+                  placeholder={viewMode === 'graph' ? 'Highlight notes...' : 'Search notes...'}
+                  aria-label="Search notes"
+                  className="w-full h-9 rounded-xl border border-hairline bg-surface pl-9 pr-9 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setMobileSearchOpen(false);
+                  }}
+                  aria-label="Close search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            <div
+              role="group"
+              aria-label="Filter notes"
+              className="flex items-center gap-1"
+            >
+              {FILTER_OPTIONS.map((option) => {
+                const active = noteFilter === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setNoteFilter(option.value)}
+                    aria-pressed={active}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-surface-subtle text-ink'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Desktop search + filter + graph zoom row */}
+          <div className="hidden sm:flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
@@ -1106,7 +1339,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <div
                 role="group"
                 aria-label="Filter notes"

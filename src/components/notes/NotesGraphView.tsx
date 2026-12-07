@@ -19,7 +19,7 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from 'd3-force';
-import { ArrowUpRight, Calendar, Folder, Pin, Plus, X } from 'lucide-react';
+import { ArrowUpRight, Calendar, Folder, Maximize2, Minus, Pin, Plus, X } from 'lucide-react';
 import type { ThemeMode } from '../../types/planner';
 import {
   getSearchHighlightIds,
@@ -856,6 +856,49 @@ export const NotesGraphView = forwardRef<NotesGraphViewHandle, NotesGraphViewPro
             </>
           )}
         </div>
+
+        {/* Mobile floating zoom controls (hidden when a node preview card is open) */}
+        {!selectedNode && graph.nodes.length > 0 && (
+          <div
+            role="group"
+            aria-label="Graph zoom controls"
+            className="sm:hidden absolute bottom-3 right-3.5 inline-flex items-center gap-0.5 rounded-xl border border-hairline bg-surface/90 backdrop-blur-md p-1 shadow-sm"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const { width, height } = sizeRef.current;
+                zoomAtPoint(1.25, width / 2, height / 2);
+              }}
+              aria-label="Zoom in"
+              title="Zoom in"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const { width, height } = sizeRef.current;
+                zoomAtPoint(0.8, width / 2, height / 2);
+              }}
+              aria-label="Zoom out"
+              title="Zoom out"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+            >
+              <Minus className="h-3.5 w-3.5" strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              onClick={fitGraphToView}
+              aria-label="Fit graph to view"
+              title="Fit to view"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+            >
+              <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+            </button>
+          </div>
+        )}
 
         {/* Empty state */}
         {graph.nodes.length === 0 && (

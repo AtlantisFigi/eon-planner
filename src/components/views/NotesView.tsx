@@ -226,42 +226,28 @@ function NoteEditor({
   const linkedDailyDate = getLinkedDailyDate(note);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-hairline">
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex items-center justify-between gap-2 pb-3.5 sm:pb-4 border-b border-hairline">
         <button
           type="button"
           onClick={handleBack}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 -ml-2.5 rounded-lg text-sm font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 -ml-2.5 rounded-lg text-sm font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.85} />
-          <span>Back to notes</span>
+          <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={1.85} />
+          <span className="sm:hidden">Notes</span>
+          <span className="hidden sm:inline">Back to notes</span>
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
           {saveState !== 'idle' && (
             <span
               aria-live="polite"
-              className={`mr-1.5 text-xs ${
+              className={`mr-1 text-xs shrink-0 ${
                 saveState === 'saving' ? 'text-ink-muted' : 'text-accent'
               }`}
             >
               {saveState === 'saving' ? 'Saving...' : 'Saved'}
             </span>
-          )}
-
-          {linkedDailyDate && (
-            <button
-              type="button"
-              onClick={() => {
-                flushPending();
-                setSelectedDate(linkedDailyDate);
-                setActiveTab('tasks');
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-hairline bg-surface-subtle text-ink-secondary hover:text-ink transition-colors cursor-pointer"
-            >
-              <span>Tasks · {formatShortDate(linkedDailyDate)}</span>
-              <ArrowUpRight className="h-3 w-3" strokeWidth={1.85} />
-            </button>
           )}
 
           <FolderPickerPopover
@@ -282,14 +268,14 @@ function NoteEditor({
             aria-pressed={note.pinned}
             aria-label={note.pinned ? 'Unpin note' : 'Pin note'}
             title={note.pinned ? 'Unpin note' : 'Pin note'}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0 ${
               note.pinned
                 ? 'bg-accent-soft text-accent border-accent/30'
                 : 'bg-surface-subtle text-ink-secondary border-hairline hover:text-ink'
             }`}
           >
             <Pin className="h-3.5 w-3.5" strokeWidth={1.85} />
-            <span>{note.pinned ? 'Pinned' : 'Pin'}</span>
+            <span className="hidden sm:inline">{note.pinned ? 'Pinned' : 'Pin'}</span>
           </button>
 
           <button
@@ -297,7 +283,7 @@ function NoteEditor({
             onClick={handleDelete}
             aria-label="Delete note"
             title="Delete note"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface-subtle transition-colors cursor-pointer"
+            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
           >
             <Trash2 className="h-4 w-4" strokeWidth={1.85} />
           </button>
@@ -305,10 +291,25 @@ function NoteEditor({
       </div>
 
       <div className="space-y-3">
-        {linkedDailyDate && title.trim() === linkedDailyDate && (
-          <p className="text-xs font-medium text-ink-muted">
-            {formatDailyNoteTitle(linkedDailyDate)} · Daily note
-          </p>
+        {linkedDailyDate && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-ink-muted">
+              {formatDailyNoteTitle(linkedDailyDate)} · Daily note
+            </span>
+
+            <button
+              type="button"
+              onClick={() => {
+                flushPending();
+                setSelectedDate(linkedDailyDate);
+                setActiveTab('tasks');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-hairline bg-surface-subtle text-ink-secondary hover:text-ink transition-colors cursor-pointer"
+            >
+              <span>Tasks · {formatShortDate(linkedDailyDate)}</span>
+              <ArrowUpRight className="h-3 w-3" strokeWidth={1.85} />
+            </button>
+          </div>
         )}
         <input
           ref={titleInputRef}

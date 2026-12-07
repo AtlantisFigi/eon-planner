@@ -79,6 +79,15 @@
   }
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .note-prose .ProseMirror {
   outline: none;
   min-height: 240px;

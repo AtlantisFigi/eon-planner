@@ -224,7 +224,9 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     const lastEmittedMarkdownRef = useRef(value);
     const editorRef = useRef<Editor | null>(null);
     const linkInputRef = useRef<HTMLInputElement | null>(null);
+    const toolbarRef = useRef<HTMLDivElement | null>(null);
 
+    const [toolbarScrollFade, setToolbarScrollFade] = useState({ left: false, right: false });
     const [mentionState, setMentionState] = useState<ActiveSuggestionState<MentionItem> | null>(
       null,
     );
@@ -790,15 +792,39 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
       editor && (editor.isActive('taskItem') || editor.isActive('listItem')),
     );
 
+    const syncToolbarFade = useCallback(() => {
+      const el = toolbarRef.current;
+      if (!el) return;
+      const canScrollLeft = el.scrollLeft > 4;
+      const canScrollRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setToolbarScrollFade((prev) =>
+        prev.left === canScrollLeft && prev.right === canScrollRight
+          ? prev
+          : { left: canScrollLeft, right: canScrollRight },
+      );
+    }, []);
+
+    useEffect(() => {
+      syncToolbarFade();
+      const el = toolbarRef.current;
+      if (!el) return;
+      const observer = new ResizeObserver(syncToolbarFade);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [syncToolbarFade, canIndent, editor]);
+
     return (
       <div className="space-y-3">
         {editor && (
-          <div
-            role="toolbar"
-            aria-label="Formatting"
-            onMouseDown={(e) => e.preventDefault()}
-            className="flex items-center gap-0.5 overflow-x-auto pb-2 border-b border-hairline/70"
-          >
+          <div className="relative border-b border-hairline/70">
+            <div
+              ref={toolbarRef}
+              role="toolbar"
+              aria-label="Formatting"
+              onScroll={syncToolbarFade}
+              onMouseDown={(e) => e.preventDefault()}
+              className="no-scrollbar flex items-center gap-0.5 overflow-x-auto pb-2"
+            >
             <ToolbarButton
               active={editor.isActive('heading', { level: 1 })}
               label="Heading 1"
@@ -938,11 +964,25 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                 </ToolbarButton>
               </>
             )}
+            </div>
+
+            {toolbarScrollFade.left && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 bottom-2 w-6 bg-gradient-to-r from-canvas to-transparent"
+              />
+            )}
+            {toolbarScrollFade.right && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 top-0 bottom-2 w-8 bg-gradient-to-l from-canvas to-transparent"
+              />
+            )}
           </div>
         )}
 
         <div
-          className="note-prose rounded-xl px-2.5 py-2 -mx-2.5 transition-colors focus-within:bg-surface-subtle/35"
+          className="note-prose"
           onMouseDown={(e) => {
             if (bubbleState?.isLinkOpen && !(e.target as HTMLElement).closest('[data-bubble-bar]')) {
               setBubbleState((prev) => (prev ? { ...prev, isLinkOpen: false } : null));
@@ -1135,7 +1175,7 @@ function ToolbarButton({ active, label, onClick, children }: ToolbarButtonProps)
       aria-label={label}
       aria-pressed={active}
       title={label}
-      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+      className={`inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
         active
           ? 'bg-accent-soft text-accent'
           : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'

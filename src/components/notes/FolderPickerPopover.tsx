@@ -20,6 +20,7 @@ export function FolderPickerPopover({
   ariaLabel = 'Move to folder',
 }: FolderPickerPopoverProps) {
   const [open, setOpen] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [newFolderInput, setNewFolderInput] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -27,6 +28,13 @@ export function FolderPickerPopover({
 
   useEffect(() => {
     if (!open) return;
+
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const popoverWidth = 224;
+      const wouldClipLeft = rect.right - popoverWidth < 12;
+      setAlignLeft(wouldClipLeft);
+    }
 
     const handlePointerDown = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
@@ -115,7 +123,7 @@ export function FolderPickerPopover({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full mt-1.5 z-40 w-56 rounded-xl border border-hairline bg-surface shadow-lg py-1.5 text-xs"
+          className={`absolute ${alignLeft ? 'left-0' : 'right-0'} top-full mt-1.5 z-40 w-56 max-w-[calc(100vw-24px)] rounded-xl border border-hairline bg-surface shadow-lg py-1.5 text-xs`}
         >
           <div className="px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-ink-muted">
             Move to folder

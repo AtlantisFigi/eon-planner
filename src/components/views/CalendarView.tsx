@@ -140,8 +140,8 @@ export function CalendarView() {
           onSelectDate={setSelectedDate}
         />
       ) : (
-        <header className="flex items-center justify-between gap-2 pb-5 border-b border-hairline">
-          <h1 className="font-serif text-xl sm:text-4xl font-normal tracking-tight text-ink truncate min-w-0">
+        <header className="flex items-center justify-between gap-2 sm:gap-3 min-h-[85px] sm:min-h-[66px] pb-5 border-b border-hairline">
+          <h1 className="font-serif text-2xl sm:text-4xl font-normal tracking-tight text-ink leading-tight truncate min-w-0">
             {subView === 'week'
               ? formatWeekRange(weekDates)
               : formatMonthYear(selectedYear, selectedMonthIndex)}

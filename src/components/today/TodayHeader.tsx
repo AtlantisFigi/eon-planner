@@ -52,7 +52,7 @@ export function TodayHeader({
           aria-expanded={calendarOpen}
           aria-haspopup="dialog"
           aria-label="Open calendar date picker"
-          className="inline-flex items-center gap-1 px-2 py-1 sm:py-1.5 -mx-2 sm:-mx-1 rounded-lg text-sm text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2 py-2 sm:py-1.5 -mx-2 sm:-mx-1 rounded-lg text-sm text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
         >
           <span>{formatHeaderSubDate(selectedDate, todayKey)}</span>
           <ChevronDown
@@ -88,7 +88,7 @@ export function TodayHeader({
           type="button"
           onClick={() => onSelectDate(addDays(selectedDate, -1))}
           aria-label="Previous day"
-          className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+          className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
         >
           <ChevronLeft className="h-4 w-4" strokeWidth={1.85} />
         </button>
@@ -97,7 +97,7 @@ export function TodayHeader({
           type="button"
           onClick={() => onSelectDate(addDays(selectedDate, 1))}
           aria-label="Next day"
-          className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+          className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
         >
           <ChevronRight className="h-4 w-4" strokeWidth={1.85} />
         </button>

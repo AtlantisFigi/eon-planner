@@ -29,9 +29,11 @@ export function MobileHeader() {
             type="button"
             onClick={openCommandPalette}
             aria-label="Search and quick capture"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface text-ink-secondary hover:text-ink transition-colors cursor-pointer"
+            className="inline-flex h-11 w-11 -mr-1 items-center justify-center rounded-full text-ink-secondary hover:text-ink transition-colors cursor-pointer"
           >
-            <Search className="h-4 w-4" strokeWidth={1.85} />
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface">
+              <Search className="h-4 w-4" strokeWidth={1.85} />
+            </span>
           </button>
         </div>
       </div>

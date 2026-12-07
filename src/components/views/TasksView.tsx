@@ -10,6 +10,7 @@ import { DailyTodoList } from '../today/DailyTodoList';
 import { RolloverBanner } from '../today/RolloverBanner';
 import { TaskEditModal } from '../today/TaskEditModal';
 import { TodayHeader } from '../today/TodayHeader';
+import { SegmentedControl } from '../ui/SegmentedControl';
 
 type TasksSubView = 'day' | 'week';
 
@@ -149,7 +150,7 @@ export function TasksView() {
               type="button"
               onClick={() => setSelectedDate(addDays(selectedDate, -7))}
               aria-label="Previous week"
-              className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+              className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" strokeWidth={1.85} />
             </button>
@@ -158,7 +159,7 @@ export function TasksView() {
               type="button"
               onClick={() => setSelectedDate(addDays(selectedDate, 7))}
               aria-label="Next week"
-              className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+              className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" strokeWidth={1.85} />
             </button>
@@ -167,50 +168,17 @@ export function TasksView() {
       )}
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div
+        <SegmentedControl
+          value={subView}
+          onChange={setSubView}
           role="tablist"
-          aria-label="Tasks view"
-          className="grid grid-cols-2 sm:inline-grid sm:min-w-[220px] rounded-xl border border-hairline bg-surface-subtle p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'day'}
-            onClick={() => setSubView('day')}
-            className={`inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-              subView === 'day'
-                ? 'bg-surface text-ink shadow-xs border border-hairline'
-                : 'border border-transparent text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <ListTodo
-              className={`h-3.5 w-3.5 ${subView === 'day' ? 'text-accent' : ''}`}
-              strokeWidth={1.85}
-            />
-            <span>Day</span>
-            {openDayTodoCount > 0 && (
-              <span className="text-[11px] tabular-nums text-ink-muted">{openDayTodoCount}</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'week'}
-            onClick={() => setSubView('week')}
-            className={`inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-              subView === 'week'
-                ? 'bg-surface text-ink shadow-xs border border-hairline'
-                : 'border border-transparent text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <CalendarRange
-              className={`h-3.5 w-3.5 ${subView === 'week' ? 'text-accent' : ''}`}
-              strokeWidth={1.85}
-            />
-            <span>Week</span>
-          </button>
-        </div>
+          ariaLabel="Tasks view"
+          fullWidthOnMobile
+          options={[
+            { value: 'day', label: 'Day', icon: ListTodo, badge: openDayTodoCount || undefined },
+            { value: 'week', label: 'Week', icon: CalendarRange },
+          ]}
+        />
       </div>
 
       <div role="tabpanel" aria-label="Day tasks" className={subView === 'day' ? 'w-full' : 'hidden'}>

@@ -24,6 +24,7 @@ import { CalendarWeekView } from '../calendar/CalendarWeekView';
 import { DayTimeline } from '../today/DayTimeline';
 import { TaskEditModal } from '../today/TaskEditModal';
 import { TodayHeader } from '../today/TodayHeader';
+import { SegmentedControl } from '../ui/SegmentedControl';
 
 type CalendarSubView = 'day' | 'week' | 'month';
 
@@ -179,7 +180,7 @@ export function CalendarView() {
                 )
               }
               aria-label={subView === 'week' ? 'Previous week' : 'Previous month'}
-              className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+              className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" strokeWidth={1.85} />
             </button>
@@ -194,7 +195,7 @@ export function CalendarView() {
                 )
               }
               aria-label={subView === 'week' ? 'Next week' : 'Next month'}
-              className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+              className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" strokeWidth={1.85} />
             </button>
@@ -203,65 +204,18 @@ export function CalendarView() {
       )}
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div
+        <SegmentedControl
+          value={subView}
+          onChange={setSubView}
           role="tablist"
-          aria-label="Calendar view"
-          className="grid grid-cols-3 sm:inline-grid sm:min-w-[280px] rounded-xl border border-hairline bg-surface-subtle p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'day'}
-            onClick={() => setSubView('day')}
-            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-              subView === 'day'
-                ? 'bg-surface text-ink shadow-xs border border-hairline'
-                : 'border border-transparent text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <CalendarIcon
-              className={`h-3.5 w-3.5 ${subView === 'day' ? 'text-accent' : ''}`}
-              strokeWidth={1.85}
-            />
-            <span>Day</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'week'}
-            onClick={() => setSubView('week')}
-            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-              subView === 'week'
-                ? 'bg-surface text-ink shadow-xs border border-hairline'
-                : 'border border-transparent text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <CalendarRange
-              className={`h-3.5 w-3.5 ${subView === 'week' ? 'text-accent' : ''}`}
-              strokeWidth={1.85}
-            />
-            <span>Week</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'month'}
-            onClick={() => setSubView('month')}
-            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-              subView === 'month'
-                ? 'bg-surface text-ink shadow-xs border border-hairline'
-                : 'border border-transparent text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <CalendarDays
-              className={`h-3.5 w-3.5 ${subView === 'month' ? 'text-accent' : ''}`}
-              strokeWidth={1.85}
-            />
-            <span>Month</span>
-          </button>
-        </div>
+          ariaLabel="Calendar view"
+          fullWidthOnMobile
+          options={[
+            { value: 'day', label: 'Day', icon: CalendarIcon },
+            { value: 'week', label: 'Week', icon: CalendarRange },
+            { value: 'month', label: 'Month', icon: CalendarDays },
+          ]}
+        />
 
         <div className="flex items-center justify-between sm:justify-end gap-3">
           {subView === 'day' && (

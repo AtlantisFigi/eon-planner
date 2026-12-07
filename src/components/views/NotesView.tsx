@@ -41,6 +41,7 @@ import { getBacklinksForNote } from '../../utils/noteMentions';
 import { FolderPickerPopover } from '../notes/FolderPickerPopover';
 import { NotesGraphView, type NotesGraphViewHandle } from '../notes/NotesGraphView';
 import { RichNoteEditor, type RichNoteEditorHandle } from '../notes/RichNoteEditor';
+import { SegmentedControl } from '../ui/SegmentedControl';
 
 type SaveState = 'idle' | 'saving' | 'saved';
 type NoteFilter = 'all' | 'notes' | 'daily';
@@ -1125,38 +1126,18 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
                 Notes
               </h1>
 
-              <div
+              <SegmentedControl
+                value={viewMode}
+                onChange={setViewMode}
                 role="group"
-                aria-label="Notes view mode"
-                className="hidden sm:inline-flex items-center rounded-xl border border-hairline bg-surface-subtle p-0.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  aria-pressed={viewMode === 'list'}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                    viewMode === 'list'
-                      ? 'bg-surface text-ink shadow-xs'
-                      : 'text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <List className="h-3.5 w-3.5" strokeWidth={1.85} />
-                  <span>List</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('graph')}
-                  aria-pressed={viewMode === 'graph'}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                    viewMode === 'graph'
-                      ? 'bg-surface text-ink shadow-xs'
-                      : 'text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <Network className="h-3.5 w-3.5" strokeWidth={1.85} />
-                  <span>Graph</span>
-                </button>
-              </div>
+                ariaLabel="Notes view mode"
+                size="sm"
+                className="hidden sm:inline-flex"
+                options={[
+                  { value: 'list', label: 'List', icon: List },
+                  { value: 'graph', label: 'Graph', icon: Network },
+                ]}
+              />
             </div>
 
             {/* Mobile compact actions */}
@@ -1286,30 +1267,14 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
               </div>
             )}
 
-            <div
+            <SegmentedControl
+              value={noteFilter}
+              onChange={setNoteFilter}
               role="group"
-              aria-label="Filter notes"
-              className="flex items-center gap-1"
-            >
-              {FILTER_OPTIONS.map((option) => {
-                const active = noteFilter === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setNoteFilter(option.value)}
-                    aria-pressed={active}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-surface-subtle text-ink'
-                        : 'text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
+              ariaLabel="Filter notes"
+              size="sm"
+              options={FILTER_OPTIONS}
+            />
           </div>
 
           {/* Desktop search + filter + graph zoom row */}
@@ -1340,30 +1305,14 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <div
+              <SegmentedControl
+                value={noteFilter}
+                onChange={setNoteFilter}
                 role="group"
-                aria-label="Filter notes"
-                className="inline-flex h-9 items-center rounded-xl border border-hairline bg-surface-subtle p-1"
-              >
-                {FILTER_OPTIONS.map((option) => {
-                  const active = noteFilter === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => setNoteFilter(option.value)}
-                      aria-pressed={active}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-surface text-ink shadow-xs'
-                          : 'text-ink-muted hover:text-ink'
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
+                ariaLabel="Filter notes"
+                size="sm"
+                options={FILTER_OPTIONS}
+              />
 
               {viewMode === 'graph' && noteGraph && (
                 <div

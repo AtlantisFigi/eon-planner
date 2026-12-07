@@ -68,7 +68,7 @@ export function MiniCalendarPopover({
           type="button"
           onClick={() => shiftMonth(-1)}
           aria-label="Previous month"
-          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+          className="inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
         >
           <ChevronLeft className="h-4 w-4" strokeWidth={1.85} />
         </button>
@@ -81,7 +81,7 @@ export function MiniCalendarPopover({
           type="button"
           onClick={() => shiftMonth(1)}
           aria-label="Next month"
-          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+          className="inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
         >
           <ChevronRight className="h-4 w-4" strokeWidth={1.85} />
         </button>
@@ -112,7 +112,7 @@ export function MiniCalendarPopover({
                 onClose();
               }}
               aria-current={isSelected ? 'date' : undefined}
-              className={`h-8 w-full rounded-lg text-xs tabular-nums transition-colors cursor-pointer ${
+              className={`h-9 sm:h-8 w-full rounded-lg text-xs tabular-nums transition-colors cursor-pointer ${
                 isSelected
                   ? 'bg-accent-solid text-accent-on-solid font-medium'
                   : isToday

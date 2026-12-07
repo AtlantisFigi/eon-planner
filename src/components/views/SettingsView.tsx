@@ -27,6 +27,7 @@ import {
   type ObsidianConflictMode,
   type ObsidianImportPreview,
 } from '../../utils/obsidian';
+import { SegmentedControl } from '../ui/SegmentedControl';
 
 type ImportMode = 'merge' | 'replace';
 
@@ -362,39 +363,16 @@ export function SettingsView() {
         <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 space-y-4">
           <h2 className="text-base font-medium text-ink">Appearance</h2>
 
-          <div
+          <SegmentedControl
+            value={theme}
+            onChange={(nextTheme) => void updatePreferences({ theme: nextTheme })}
             role="radiogroup"
-            aria-label="Theme mode"
-            className="inline-flex flex-wrap rounded-xl border border-hairline bg-track p-1 gap-1"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={theme === 'light'}
-              onClick={() => void updatePreferences({ theme: 'light' })}
-              className={`px-4 py-2 rounded-lg text-sm font-medium cursor-pointer ${
-                theme === 'light'
-                  ? 'bg-surface-raised text-ink shadow-xs border border-hairline'
-                  : 'border border-transparent text-ink-secondary hover:text-ink'
-              }`}
-            >
-              Light
-            </button>
-
-            <button
-              type="button"
-              role="radio"
-              aria-checked={theme === 'dark'}
-              onClick={() => void updatePreferences({ theme: 'dark' })}
-              className={`px-4 py-2 rounded-lg text-sm font-medium cursor-pointer ${
-                theme === 'dark'
-                  ? 'bg-surface-raised text-ink shadow-xs border border-hairline'
-                  : 'border border-transparent text-ink-secondary hover:text-ink'
-              }`}
-            >
-              Dark
-            </button>
-          </div>
+            ariaLabel="Theme mode"
+            options={[
+              { value: 'light', label: 'Light' },
+              { value: 'dark', label: 'Dark' },
+            ]}
+          />
         </section>
 
         <section className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6">

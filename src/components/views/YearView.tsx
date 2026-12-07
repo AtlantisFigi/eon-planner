@@ -178,7 +178,7 @@ export function YearView() {
               setSelectedYear(selectedYear - 1);
             }}
             aria-label="Previous year"
-            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+            className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4" strokeWidth={1.85} />
           </button>
@@ -190,7 +190,7 @@ export function YearView() {
               setSelectedYear(selectedYear + 1);
             }}
             aria-label="Next year"
-            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+            className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
           >
             <ChevronRight className="h-4 w-4" strokeWidth={1.85} />
           </button>

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { NavTab } from '../../types/planner';
 import { MobileHeader } from './MobileHeader';
 import { MobileTabBar } from './MobileTabBar';
@@ -17,6 +17,15 @@ export function AppShell({
   fullBleed = false,
   children,
 }: AppShellProps) {
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+  }, [activeTab]);
+
   return (
     <div
       className={`bg-canvas text-ink flex flex-col md:flex-row ${
@@ -28,7 +37,10 @@ export function AppShell({
       <div className={`flex-1 min-w-0 flex flex-col ${fullBleed ? 'min-h-0' : ''}`}>
         <MobileHeader />
 
-        <main className={`flex-1 ${fullBleed ? 'min-h-0 flex flex-col pb-16 md:pb-0' : ''}`}>
+        <main
+          ref={mainRef}
+          className={`flex-1 ${fullBleed ? 'min-h-0 flex flex-col pb-16 md:pb-0' : ''}`}
+        >
           <div
             className={
               fullBleed

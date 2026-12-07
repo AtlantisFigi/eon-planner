@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { CalendarView } from './components/views/CalendarView';
@@ -12,10 +12,15 @@ import { FirebaseStorageProvider, localStorageProvider } from './storage';
 
 function PlannerApp() {
   const { activeTab, setActiveTab } = usePlanner();
+  const [notesFullBleed, setNotesFullBleed] = useState(false);
 
   return (
     <>
-      <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>
+      <AppShell
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        fullBleed={activeTab === 'notes' && notesFullBleed}
+      >
         {activeTab === 'tasks' ? (
           <TasksView />
         ) : activeTab === 'calendar' ? (
@@ -23,7 +28,7 @@ function PlannerApp() {
         ) : activeTab === 'year' ? (
           <YearView />
         ) : activeTab === 'notes' ? (
-          <NotesView />
+          <NotesView onFullBleedChange={setNotesFullBleed} />
         ) : (
           <SettingsView />
         )}

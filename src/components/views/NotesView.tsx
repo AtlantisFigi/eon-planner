@@ -385,7 +385,11 @@ const FILTER_OPTIONS: { value: NoteFilter; label: string }[] = [
   { value: 'daily', label: 'Daily' },
 ];
 
-export function NotesView() {
+interface NotesViewProps {
+  onFullBleedChange?: (fullBleed: boolean) => void;
+}
+
+export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   const {
     data,
     activeNoteId,
@@ -444,6 +448,13 @@ export function NotesView() {
     () => (activeNoteId ? data.keepNotes.find((n) => n.id === activeNoteId) ?? null : null),
     [data.keepNotes, activeNoteId],
   );
+
+  useEffect(() => {
+    onFullBleedChange?.(viewMode === 'graph' && !activeNote);
+    return () => {
+      onFullBleedChange?.(false);
+    };
+  }, [viewMode, activeNote, onFullBleedChange]);
 
   const allFolders = useMemo(
     () => collectAllFolders(data.noteFolders, data.keepNotes),
@@ -681,6 +692,29 @@ export function NotesView() {
             addNote({ title: newTitle, folder: activeNote.folder })
           }
           onCreateFolder={createNoteFolder}
+        />
+        {undoToast}
+      </>
+    );
+  }
+
+  if (viewMode === 'graph') {
+    return (
+      <>
+        <NotesGraphView
+          visibleNotes={filterScopedNotes}
+          allNotes={data.keepNotes}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          noteFilter={noteFilter}
+          onNoteFilterChange={setNoteFilter}
+          onSwitchToList={() => setViewMode('list')}
+          onCreateNote={() => void handleCreateNote()}
+          theme={data.preferences.theme}
+          onOpenNote={(targetId) => {
+            setNewlyCreatedId(null);
+            setActiveNoteId(targetId);
+          }}
         />
         {undoToast}
       </>
@@ -1005,13 +1039,8 @@ export function NotesView() {
           >
             <button
               type="button"
-              onClick={() => setViewMode('list')}
-              aria-pressed={viewMode === 'list'}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                viewMode === 'list'
-                  ? 'bg-surface text-ink shadow-xs'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
+              aria-pressed={true}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-surface text-ink shadow-xs cursor-default"
             >
               <List className="h-3.5 w-3.5" strokeWidth={1.85} />
               <span>List</span>
@@ -1019,12 +1048,8 @@ export function NotesView() {
             <button
               type="button"
               onClick={() => setViewMode('graph')}
-              aria-pressed={viewMode === 'graph'}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                viewMode === 'graph'
-                  ? 'bg-surface text-ink shadow-xs'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
+              aria-pressed={false}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-ink-muted hover:text-ink transition-colors cursor-pointer"
             >
               <Network className="h-3.5 w-3.5" strokeWidth={1.85} />
               <span>Graph</span>
@@ -1033,16 +1058,14 @@ export function NotesView() {
         </div>
 
         <div className="flex items-center gap-2">
-          {viewMode === 'list' && (
-            <button
-              type="button"
-              onClick={() => startCreateFolder(null)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary border border-hairline bg-surface hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-            >
-              <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />
-              <span>New folder</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => startCreateFolder(null)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary border border-hairline bg-surface hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+          >
+            <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />
+            <span>New folder</span>
+          </button>
 
           <button
             type="button"
@@ -1107,38 +1130,7 @@ export function NotesView() {
         </div>
       </div>
 
-      {viewMode === 'graph' ? (
-        data.keepNotes.length === 0 ? (
-          <div className="py-8 space-y-4">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">
-                <StickyNote className="h-4 w-4" strokeWidth={1.85} />
-              </span>
-              <p className="text-sm text-ink">No notes yet.</p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void handleCreateNote()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2} />
-              <span>New note</span>
-            </button>
-          </div>
-        ) : (
-          <NotesGraphView
-            visibleNotes={filterScopedNotes}
-            allNotes={data.keepNotes}
-            searchQuery={searchQuery}
-            theme={data.preferences.theme}
-            onOpenNote={(targetId) => {
-              setNewlyCreatedId(null);
-              setActiveNoteId(targetId);
-            }}
-          />
-        )
-      ) : !hasAnyNotesOrFolders ? (
+      {!hasAnyNotesOrFolders ? (
         <div className="py-8 space-y-4">
           <div className="flex items-center gap-3">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">

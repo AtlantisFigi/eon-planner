@@ -225,8 +225,8 @@ export const NotesGraphView = forwardRef<NotesGraphViewHandle, NotesGraphViewPro
         screenStep < 16 ? screenStep * 2 : screenStep > 72 ? screenStep / 2 : screenStep;
       const offsetX = ((tx % step) + step) % step;
       const offsetY = ((ty % step) + step) % step;
-      ctx.fillStyle = isDark ? palette.inkMuted : palette.hairlineStrong;
-      ctx.globalAlpha = clamp((step - 10) / 36, isDark ? 0.22 : 0.16, isDark ? 0.45 : 0.42);
+      ctx.fillStyle = palette.inkMuted;
+      ctx.globalAlpha = clamp((step - 10) / 36, isDark ? 0.22 : 0.2, isDark ? 0.45 : 0.38);
       for (let gx = offsetX; gx < width; gx += step) {
         for (let gy = offsetY; gy < height; gy += step) {
           ctx.fillRect(gx - 0.75, gy - 0.75, 1.5, 1.5);

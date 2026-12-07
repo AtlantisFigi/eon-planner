@@ -1,6 +1,5 @@
 import {
   CalendarDays,
-  Compass,
   ListTodo,
   Settings,
   StickyNote,
@@ -17,7 +16,6 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { id: 'tasks', label: 'Tasks', icon: ListTodo },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'year', label: 'Year', icon: Compass },
   { id: 'notes', label: 'Notes', icon: StickyNote },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];

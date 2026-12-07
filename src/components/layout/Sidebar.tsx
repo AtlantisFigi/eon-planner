@@ -90,22 +90,36 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
         })}
 
         <div className="pt-4 mt-4 border-t border-hairline">
-          <button
-            type="button"
-            onClick={() => void toggleYearFocus()}
-            aria-expanded={!isCollapsed}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-md text-xs font-medium uppercase tracking-wider text-ink-muted hover:text-ink-secondary transition-colors cursor-pointer"
-          >
-            <span className="flex items-center gap-1.5">
-              <Compass className="h-3.5 w-3.5" strokeWidth={1.8} />
-              <span>Year Focus · {currentYear}</span>
-            </span>
-            {isCollapsed ? (
-              <ChevronRight className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onSelectTab('year')}
+              aria-current={activeTab === 'year' ? 'page' : undefined}
+              className={`flex-1 min-w-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium uppercase tracking-wider transition-colors cursor-pointer ${
+                activeTab === 'year'
+                  ? 'bg-accent-soft text-accent'
+                  : 'text-ink-muted hover:text-ink hover:bg-surface-subtle'
+              }`}
+            >
+              <Compass className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} />
+              <span className="truncate">Year Focus · {currentYear}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void toggleYearFocus()}
+              aria-expanded={!isCollapsed}
+              aria-label={isCollapsed ? 'Expand Year Focus preview' : 'Collapse Year Focus preview'}
+              title={isCollapsed ? 'Expand preview' : 'Collapse preview'}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+            >
+              {isCollapsed ? (
+                <ChevronRight className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
 
           {!isCollapsed && (
             <div className="mt-1.5 px-3 py-1 space-y-1.5">
@@ -137,13 +151,15 @@ export function Sidebar({ activeTab, onSelectTab }: SidebarProps) {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => onSelectTab('year')}
-                className="inline-flex items-center text-xs font-medium text-accent hover:text-accent-hover transition-colors cursor-pointer"
-              >
-                Open Year →
-              </button>
+              {activeTab !== 'year' && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('year')}
+                  className="inline-flex items-center text-xs font-medium text-accent hover:text-accent-hover transition-colors cursor-pointer"
+                >
+                  Open Year Focus →
+                </button>
+              )}
             </div>
           )}
         </div>

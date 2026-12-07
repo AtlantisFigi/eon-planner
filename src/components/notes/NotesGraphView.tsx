@@ -16,13 +16,10 @@ import {
   Calendar,
   CircleDot,
   Folder,
-  List,
   Maximize2,
   Minus,
-  Network,
   Pin,
   Plus,
-  Search,
   X,
 } from 'lucide-react';
 import type { KeepNote, ThemeMode } from '../../types/planner';
@@ -33,16 +30,10 @@ import {
   type NoteGraphNode,
 } from '../../utils/noteGraph';
 
-export type GraphNoteFilter = 'all' | 'notes' | 'daily';
-
 interface NotesGraphViewProps {
   visibleNotes: KeepNote[];
   allNotes: KeepNote[];
   searchQuery: string;
-  onSearchQueryChange: (next: string) => void;
-  noteFilter: GraphNoteFilter;
-  onNoteFilterChange: (next: GraphNoteFilter) => void;
-  onSwitchToList: () => void;
   onCreateNote: () => void;
   theme: ThemeMode;
   onOpenNote: (noteId: string) => void;
@@ -72,12 +63,6 @@ interface CanvasPalette {
   accent: string;
   accentSoft: string;
 }
-
-const FILTER_OPTIONS: { value: GraphNoteFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'notes', label: 'Notes' },
-  { value: 'daily', label: 'Daily' },
-];
 
 function readCanvasPalette(): CanvasPalette {
   const styles = getComputedStyle(document.documentElement);
@@ -111,10 +96,6 @@ export function NotesGraphView({
   visibleNotes,
   allNotes,
   searchQuery,
-  onSearchQueryChange,
-  noteFilter,
-  onNoteFilterChange,
-  onSwitchToList,
   onCreateNote,
   theme,
   onOpenNote,
@@ -128,8 +109,7 @@ export function NotesGraphView({
   const sizeRef = useRef({ width: 960, height: 640 });
   const transformRef = useRef({ x: 480, y: 320, k: 1 });
   const hasInitializedCenterRef = useRef(false);
-  const userInteractedRef = useRef(false);
-  const hasAutoFittedRef = useRef(false);
+  const hasInitialFitRef = useRef(false);
 
   const simRef = useRef<Simulation<SimNode, SimLink> | null>(null);
   const simNodesRef = useRef<SimNode[]>([]);
@@ -362,13 +342,15 @@ export function NotesGraphView({
       }
 
       // Label rendering with subtle canvas-colored halo
+      const isHubNode = node.pinned || (nodes.length > 45 && node.degree >= 7);
       const shouldShowLabel =
         isSelected ||
         isHovered ||
         isFocusNeighbor ||
         isSearchMatch ||
+        (isHubNode && nodeAlpha > 0.4) ||
         (showAllLabels && nodeAlpha > 0.4) ||
-        (k >= 0.8 && node.degree >= 2 && nodeAlpha > 0.4);
+        (k >= 0.78 && node.degree >= 3 && nodeAlpha > 0.4);
 
       if (shouldShowLabel) {
         const fontSize = clamp(12 / Math.sqrt(k), 9, 14);
@@ -407,12 +389,11 @@ export function NotesGraphView({
     };
   }, []);
 
-  const fitGraphToView = useCallback(() => {
+  const computeFitTransform = useCallback(() => {
     const nodes = simNodesRef.current;
     const { width, height } = sizeRef.current;
     if (nodes.length === 0) {
       transformRef.current = { x: width / 2, y: height / 2, k: 1 };
-      scheduleDraw();
       return;
     }
 
@@ -421,20 +402,20 @@ export function NotesGraphView({
     let minY = Infinity;
     let maxY = -Infinity;
     for (const node of nodes) {
-      minX = Math.min(minX, node.x - node.radius - 48);
-      maxX = Math.max(maxX, node.x + node.radius + 48);
-      minY = Math.min(minY, node.y - node.radius - 20);
-      maxY = Math.max(maxY, node.y + node.radius + 30);
+      minX = Math.min(minX, node.x - node.radius - 44);
+      maxX = Math.max(maxX, node.x + node.radius + 44);
+      minY = Math.min(minY, node.y - node.radius - 18);
+      maxY = Math.max(maxY, node.y + node.radius + 28);
     }
 
-    const padTop = 92;
-    const padBottom = 84;
-    const padX = 56;
+    const padTop = 36;
+    const padBottom = 64;
+    const padX = 48;
     const availW = Math.max(160, width - padX * 2);
     const availH = Math.max(160, height - padTop - padBottom);
     const spanX = Math.max(1, maxX - minX);
     const spanY = Math.max(1, maxY - minY);
-    const nextK = clamp(Math.min(availW / spanX, availH / spanY), 0.35, 1.5);
+    const nextK = clamp(Math.min(availW / spanX, availH / spanY), 0.25, 1.45);
     const midX = (minX + maxX) / 2;
     const midY = (minY + maxY) / 2;
     const centerScreenY = padTop + availH / 2;
@@ -444,8 +425,12 @@ export function NotesGraphView({
       y: centerScreenY - midY * nextK,
       k: nextK,
     };
+  }, []);
+
+  const fitGraphToView = useCallback(() => {
+    computeFitTransform();
     scheduleDraw();
-  }, [scheduleDraw]);
+  }, [computeFitTransform, scheduleDraw]);
 
   // Re-read palette when theme changes
   useEffect(() => {
@@ -492,19 +477,33 @@ export function NotesGraphView({
     return () => observer.disconnect();
   }, [scheduleDraw]);
 
-  // Build / update d3-force simulation when graph data changes
+  // Build / update d3-force simulation synchronously pre-warmed so frame 0 is already settled & fitted
   useEffect(() => {
+    const container = containerRef.current;
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        sizeRef.current = {
+          width: Math.max(240, rect.width),
+          height: Math.max(240, rect.height),
+        };
+        hasInitializedCenterRef.current = true;
+      }
+    }
+
     const cache = positionCacheRef.current;
     const count = Math.max(1, graph.nodes.length);
 
+    let hasNewNodes = false;
     const simNodes: SimNode[] = graph.nodes.map((node, index) => {
       const cached = cache.get(node.id);
       if (cached) {
         return { ...node, x: cached.x, y: cached.y };
       }
+      hasNewNodes = true;
       const angle = (index / count) * Math.PI * 2;
-      const spreadX = Math.min(340, 60 + Math.sqrt(count) * 44);
-      const spreadY = Math.min(220, 45 + Math.sqrt(count) * 28);
+      const spreadX = Math.min(480, 70 + Math.sqrt(count) * 48);
+      const spreadY = Math.min(320, 50 + Math.sqrt(count) * 32);
       return {
         ...node,
         x: Math.cos(angle) * spreadX,
@@ -524,39 +523,52 @@ export function NotesGraphView({
 
     simRef.current?.stop();
 
-    let ticks = 0;
+    const linkDistance = count > 80 ? 115 : 140;
+    const chargeStrength = count > 80 ? -360 : -420;
+    const collidePad = count > 80 ? 22 : 32;
+
     const simulation = forceSimulation<SimNode>(simNodes)
       .force(
         'link',
         forceLink<SimNode, SimLink>(simLinks)
           .id((d) => d.id)
-          .distance(140)
+          .distance(linkDistance)
           .strength(0.28),
       )
-      .force('charge', forceManyBody<SimNode>().strength(-420).distanceMax(580))
+      .force('charge', forceManyBody<SimNode>().strength(chargeStrength).distanceMax(620))
       .force('center', forceCenter<SimNode>(0, 0).strength(0.05))
-      .force('x', forceX<SimNode>(0).strength(0.026))
-      .force('y', forceY<SimNode>(0).strength(0.052))
+      .force('x', forceX<SimNode>(0).strength(0.025))
+      .force('y', forceY<SimNode>(0).strength(0.05))
       .force(
         'collide',
-        forceCollide<SimNode>((d) => d.radius + 32).iterations(2),
+        forceCollide<SimNode>((d) => d.radius + collidePad).iterations(2),
       )
-      .alphaDecay(0.032)
-      .on('tick', () => {
-        ticks += 1;
-        for (const node of simNodes) {
-          cache.set(node.id, { x: node.x, y: node.y });
-        }
-        if (!hasAutoFittedRef.current && !userInteractedRef.current && ticks === 42) {
-          hasAutoFittedRef.current = true;
-          fitGraphToView();
-          return;
-        }
-        scheduleDraw();
-      });
+      .alphaDecay(0.035)
+      .stop();
+
+    // Pre-warm synchronously before the very first paint so there is zero delayed zoom jump
+    const warmupTicks = hasNewNodes ? (count > 80 ? 160 : 140) : 25;
+    simulation.tick(warmupTicks);
+    for (const node of simNodes) {
+      cache.set(node.id, { x: node.x, y: node.y });
+    }
+
+    if (!hasInitialFitRef.current) {
+      hasInitialFitRef.current = true;
+      computeFitTransform();
+    }
+
+    // Attach live tick handler for interactive node dragging
+    simulation.on('tick', () => {
+      for (const node of simNodes) {
+        cache.set(node.id, { x: node.x, y: node.y });
+      }
+      scheduleDraw();
+    });
 
     simRef.current = simulation;
-    scheduleDraw();
+    paletteRef.current = readCanvasPalette();
+    renderCanvas();
 
     return () => {
       for (const node of simNodes) {
@@ -564,7 +576,7 @@ export function NotesGraphView({
       }
       simulation.stop();
     };
-  }, [graph, scheduleDraw, fitGraphToView]);
+  }, [graph, scheduleDraw, computeFitTransform, renderCanvas]);
 
   const screenToWorld = useCallback((clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -598,9 +610,8 @@ export function NotesGraphView({
 
   const zoomAtPoint = useCallback(
     (factor: number, sx: number, sy: number) => {
-      userInteractedRef.current = true;
       const { x: tx, y: ty, k } = transformRef.current;
-      const nextK = clamp(k * factor, 0.25, 3.5);
+      const nextK = clamp(k * factor, 0.2, 3.5);
       const scaleChange = nextK / k;
       transformRef.current = {
         x: sx - (sx - tx) * scaleChange,
@@ -639,7 +650,6 @@ export function NotesGraphView({
     activePointersRef.current.set(event.pointerId, { x: pt.sx, y: pt.sy });
 
     if (activePointersRef.current.size === 2) {
-      userInteractedRef.current = true;
       if (dragStateRef.current.kind === 'node') {
         dragStateRef.current.node.fx = null;
         dragStateRef.current.node.fy = null;
@@ -712,7 +722,6 @@ export function NotesGraphView({
       const dist = Math.hypot(pt.sx - drag.startX, pt.sy - drag.startY);
       if (!drag.moved && dist >= 4) {
         drag.moved = true;
-        userInteractedRef.current = true;
         simRef.current?.alphaTarget(0.25).restart();
       }
       if (drag.moved) {
@@ -728,7 +737,6 @@ export function NotesGraphView({
       const dy = pt.sy - drag.startY;
       if (!drag.moved && Math.hypot(dx, dy) >= 4) {
         drag.moved = true;
-        userInteractedRef.current = true;
       }
       if (drag.moved) {
         transformRef.current = {
@@ -814,135 +822,41 @@ export function NotesGraphView({
         }`}
       />
 
-      {/* Top floating paper HUD */}
-      <div className="pointer-events-none absolute top-3.5 left-3.5 right-3.5 sm:top-5 sm:left-5 sm:right-5 flex flex-wrap items-center justify-between gap-2">
-        {/* Left group: View toggle + Search + Filter */}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Notes view mode"
-            className="inline-flex items-center rounded-xl border border-hairline bg-surface/90 backdrop-blur-md p-0.5 shadow-xs"
-          >
-            <button
-              type="button"
-              onClick={onSwitchToList}
-              aria-pressed={false}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-ink-muted hover:text-ink transition-colors cursor-pointer"
-            >
-              <List className="h-3.5 w-3.5" strokeWidth={1.85} />
-              <span>List</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={true}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface-subtle text-ink shadow-xs cursor-default"
-            >
-              <Network className="h-3.5 w-3.5 text-accent" strokeWidth={1.85} />
-              <span>Graph</span>
-            </button>
-          </div>
-
-          <div className="relative w-44 sm:w-60">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted"
-              strokeWidth={1.85}
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(event) => onSearchQueryChange(event.target.value)}
-              placeholder="Highlight notes..."
-              aria-label="Search notes"
-              className="w-full rounded-xl border border-hairline bg-surface/90 backdrop-blur-md pl-8 pr-7 py-1.5 text-xs text-ink placeholder:text-ink-muted shadow-xs focus:outline-none focus:border-accent transition-colors"
-            />
-            {searchQuery !== '' && (
-              <button
-                type="button"
-                onClick={() => onSearchQueryChange('')}
-                aria-label="Clear search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-
-          <div
-            role="group"
-            aria-label="Filter notes"
-            className="hidden sm:inline-flex items-center rounded-xl border border-hairline bg-surface/90 backdrop-blur-md p-0.5 shadow-xs"
-          >
-            {FILTER_OPTIONS.map((option) => {
-              const active = noteFilter === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => onNoteFilterChange(option.value)}
-                  aria-pressed={active}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-surface-subtle text-ink shadow-xs'
-                      : 'text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right group: New note + Zoom controls */}
-        <div className="pointer-events-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onCreateNote}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-accent bg-accent-soft/85 hover:bg-accent-soft hover:text-accent-hover backdrop-blur-md border border-accent/20 shadow-xs transition-colors cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-            <span className="hidden sm:inline">New note</span>
-          </button>
-
-          <div className="flex items-center gap-0.5 rounded-xl border border-hairline bg-surface/90 backdrop-blur-md p-0.5 shadow-xs">
-            <button
-              type="button"
-              onClick={() => {
-                const { width, height } = sizeRef.current;
-                zoomAtPoint(1.25, width / 2, height / 2);
-              }}
-              aria-label="Zoom in"
-              title="Zoom in"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const { width, height } = sizeRef.current;
-                zoomAtPoint(0.8, width / 2, height / 2);
-              }}
-              aria-label="Zoom out"
-              title="Zoom out"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-            >
-              <Minus className="h-3.5 w-3.5" strokeWidth={2} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                userInteractedRef.current = true;
-                fitGraphToView();
-              }}
-              aria-label="Fit graph to view"
-              title="Fit to view"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-            >
-              <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.85} />
-            </button>
-          </div>
-        </div>
+      {/* Top-right floating zoom & fit controls */}
+      <div className="absolute top-3.5 right-3.5 sm:top-4 sm:right-5 flex items-center gap-0.5 rounded-xl border border-hairline bg-surface/90 backdrop-blur-md p-0.5 shadow-xs">
+        <button
+          type="button"
+          onClick={() => {
+            const { width, height } = sizeRef.current;
+            zoomAtPoint(1.25, width / 2, height / 2);
+          }}
+          aria-label="Zoom in"
+          title="Zoom in"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+        >
+          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const { width, height } = sizeRef.current;
+            zoomAtPoint(0.8, width / 2, height / 2);
+          }}
+          aria-label="Zoom out"
+          title="Zoom out"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+        >
+          <Minus className="h-3.5 w-3.5" strokeWidth={2} />
+        </button>
+        <button
+          type="button"
+          onClick={fitGraphToView}
+          aria-label="Fit graph to view"
+          title="Fit to view"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+        >
+          <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+        </button>
       </div>
 
       {/* Bottom-left overlay: stats & orphan toggle */}

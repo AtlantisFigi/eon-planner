@@ -152,9 +152,9 @@ Use a `StorageProvider` abstraction (`LocalStorageProvider` in Steps 1–6; `Fir
 - [x] Verify build & commit (`feat(step-8): ...`).
 
 ### Step 9 — Notes Graph View (Connected Web)
-- [ ] Add a `List | Graph` toggle in `NotesView` powered by `d3-force` on HTML5 Canvas matching the paper-first light/dark aesthetic.
-- [ ] Support `All | Notes | Daily` filtering, an orphan-notes toggle, search highlighting (dim non-matches), zoom/pan/drag, hover highlighting, and click-to-preview bar with `Open note` action (double-click opens directly).
-- [ ] Verify build & commit (`feat(step-9): ...`).
+- [x] Add a `List | Graph` toggle in `NotesView` powered by `d3-force` on HTML5 Canvas matching the paper-first light/dark aesthetic.
+- [x] Support `All | Notes | Daily` filtering, an orphan-notes toggle, search highlighting (dim non-matches), zoom/pan/drag, hover highlighting, and click-to-preview bar with `Open note` action (double-click opens directly).
+- [x] Verify build & commit (`feat(step-9): ...`).
 
 ### Step 10 — Obsidian Vault Import & Export
 - [ ] Add **Obsidian** import/export section in `SettingsView`: import a folder (`webkitdirectory`), `.md` files, or `.zip`; export all notes + folder tree to a `.zip` vault.

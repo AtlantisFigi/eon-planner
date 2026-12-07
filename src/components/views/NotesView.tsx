@@ -10,6 +10,8 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  List,
+  Network,
   Pencil,
   Pin,
   Plus,
@@ -33,10 +35,12 @@ import {
 import { stripMarkdown } from '../../utils/noteMarkdown';
 import { getBacklinksForNote } from '../../utils/noteMentions';
 import { FolderPickerPopover } from '../notes/FolderPickerPopover';
+import { NotesGraphView } from '../notes/NotesGraphView';
 import { RichNoteEditor, type RichNoteEditorHandle } from '../notes/RichNoteEditor';
 
 type SaveState = 'idle' | 'saving' | 'saved';
 type NoteFilter = 'all' | 'notes' | 'daily';
+type NotesViewMode = 'list' | 'graph';
 
 interface DeletedNoteSnapshot {
   note: KeepNote;
@@ -398,6 +402,7 @@ export function NotesView() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
+  const [viewMode, setViewMode] = useState<NotesViewMode>('list');
   const [newlyCreatedId, setNewlyCreatedId] = useState<string | null>(null);
   const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedNoteSnapshot | null>(null);
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
@@ -448,11 +453,19 @@ export function NotesView() {
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const isSearching = trimmedQuery !== '';
 
-  const { pinnedNotes, regularNotes } = useMemo(() => {
-    const filtered = data.keepNotes
-      .filter((note) => {
+  const filterScopedNotes = useMemo(
+    () =>
+      data.keepNotes.filter((note) => {
         if (noteFilter === 'notes' && isDailyKeepNote(note)) return false;
         if (noteFilter === 'daily' && !isDailyKeepNote(note)) return false;
+        return true;
+      }),
+    [data.keepNotes, noteFilter],
+  );
+
+  const { pinnedNotes, regularNotes } = useMemo(() => {
+    const filtered = filterScopedNotes
+      .filter((note) => {
         if (trimmedQuery === '') return true;
         if (note.title.toLowerCase().includes(trimmedQuery)) return true;
         if (note.folder && note.folder.toLowerCase().includes(trimmedQuery)) return true;
@@ -464,7 +477,7 @@ export function NotesView() {
       pinnedNotes: filtered.filter((note) => note.pinned),
       regularNotes: filtered.filter((note) => !note.pinned),
     };
-  }, [data.keepNotes, trimmedQuery, noteFilter]);
+  }, [filterScopedNotes, trimmedQuery]);
 
   const folderTree = useMemo(
     () =>
@@ -980,19 +993,56 @@ export function NotesView() {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-hairline">
-        <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-ink">
-          Notes
-        </h1>
+        <div className="flex items-center gap-3">
+          <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-ink">
+            Notes
+          </h1>
+
+          <div
+            role="group"
+            aria-label="Notes view mode"
+            className="inline-flex items-center rounded-xl border border-hairline bg-surface-subtle p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-pressed={viewMode === 'list'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-surface text-ink shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" strokeWidth={1.85} />
+              <span>List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('graph')}
+              aria-pressed={viewMode === 'graph'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                viewMode === 'graph'
+                  ? 'bg-surface text-ink shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <Network className="h-3.5 w-3.5" strokeWidth={1.85} />
+              <span>Graph</span>
+            </button>
+          </div>
+        </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => startCreateFolder(null)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary border border-hairline bg-surface hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-          >
-            <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />
-            <span>New folder</span>
-          </button>
+          {viewMode === 'list' && (
+            <button
+              type="button"
+              onClick={() => startCreateFolder(null)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-ink-secondary border border-hairline bg-surface hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+            >
+              <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.85} />
+              <span>New folder</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1012,7 +1062,7 @@ export function NotesView() {
             strokeWidth={1.85}
           />
           <input
-            type="search"
+            type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search notes..."
@@ -1057,7 +1107,38 @@ export function NotesView() {
         </div>
       </div>
 
-      {!hasAnyNotesOrFolders ? (
+      {viewMode === 'graph' ? (
+        data.keepNotes.length === 0 ? (
+          <div className="py-8 space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">
+                <StickyNote className="h-4 w-4" strokeWidth={1.85} />
+              </span>
+              <p className="text-sm text-ink">No notes yet.</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleCreateNote()}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium text-accent bg-accent-soft/55 hover:bg-accent-soft hover:text-accent-hover transition-colors cursor-pointer"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2} />
+              <span>New note</span>
+            </button>
+          </div>
+        ) : (
+          <NotesGraphView
+            visibleNotes={filterScopedNotes}
+            allNotes={data.keepNotes}
+            searchQuery={searchQuery}
+            theme={data.preferences.theme}
+            onOpenNote={(targetId) => {
+              setNewlyCreatedId(null);
+              setActiveNoteId(targetId);
+            }}
+          />
+        )
+      ) : !hasAnyNotesOrFolders ? (
         <div className="py-8 space-y-4">
           <div className="flex items-center gap-3">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent border border-hairline">

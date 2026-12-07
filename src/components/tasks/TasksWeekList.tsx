@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { Check, GripVertical, Plus, Repeat, Trash2 } from 'lucide-react';
+import { Check, GripVertical, MoreHorizontal, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
 import {
   createEdgeAutoScroller,
   findVerticalListDropTarget,
@@ -53,9 +53,11 @@ function DayQuickAdd({ dateKey, todayKey, onAdd }: DayQuickAddProps) {
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="flex items-center gap-3 py-2 px-2 -mx-2"
+      className="flex items-center gap-2.5 py-2 px-2 -mx-2"
     >
-      <Plus className="h-3.5 w-3.5 text-ink-muted shrink-0" strokeWidth={1.85} />
+      <span className="inline-flex h-4.5 w-4.5 items-center justify-center shrink-0">
+        <Plus className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.85} />
+      </span>
       <input
         type="text"
         value={title}
@@ -88,6 +90,7 @@ export function TasksWeekList({
   onMoveTaskToDate,
   onReorderTasks,
 }: TasksWeekListProps) {
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [dragGhost, setDragGhost] = useState<DragGhostState | null>(null);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
@@ -118,6 +121,24 @@ export function TasksWeekList({
   weekTodoIdsRef.current = weekTodoIdsByDate;
   const weekDatesRef = useRef<string[]>(weekDates);
   weekDatesRef.current = weekDates;
+
+  useEffect(() => {
+    if (!openMenuKey) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-week-task-menu]')) return;
+      setOpenMenuKey(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenMenuKey(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuKey]);
 
   useEffect(() => {
     return () => {
@@ -356,7 +377,7 @@ export function TasksWeekList({
                             e.stopPropagation();
                             beginDragSession(e, task, dateKey, 4);
                           }}
-                          className="mt-0.5 inline-flex h-5 w-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-50 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-ink-secondary touch-none select-none cursor-grab active:cursor-grabbing transition-opacity"
+                          className="mt-0.5 inline-flex h-6 w-5 sm:h-5 sm:w-5 shrink-0 items-center justify-center rounded text-ink-muted opacity-55 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-ink-secondary touch-none select-none cursor-grab active:cursor-grabbing transition-opacity sm:absolute sm:-left-6 sm:top-2"
                         >
                           <GripVertical className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </span>
@@ -364,19 +385,25 @@ export function TasksWeekList({
 
                       <button
                         type="button"
+                        role="checkbox"
+                        aria-checked={isCompleted}
                         onClick={() => void onToggleCompleted(task.id, dateKey)}
                         aria-label={
                           isCompleted
                             ? `Mark "${task.title}" as incomplete`
                             : `Mark "${task.title}" as completed`
                         }
-                        className={`mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
-                          isCompleted
-                            ? 'bg-ink-muted/25 border-ink-muted/20 text-ink-muted'
-                            : 'border-hairline-strong text-transparent hover:border-accent'
-                        }`}
+                        className="-m-2 sm:-m-1 inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-full cursor-pointer group/check"
                       >
-                        <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                        <span
+                          className={`inline-flex h-4.5 w-4.5 items-center justify-center rounded-full border transition-colors ${
+                            isCompleted
+                              ? 'bg-ink-muted/25 border-ink-muted/20 text-ink-muted'
+                              : 'border-hairline-strong text-transparent group-hover/check:border-accent'
+                          }`}
+                        >
+                          <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                        </span>
                       </button>
 
                       <button
@@ -413,6 +440,55 @@ export function TasksWeekList({
                           </span>
                         )}
                       </button>
+
+                      <div className="relative sm:hidden shrink-0 -my-1" data-week-task-menu>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rowKey = `${dateKey}::${task.id}`;
+                            setOpenMenuKey((prev) => (prev === rowKey ? null : rowKey));
+                          }}
+                          aria-expanded={openMenuKey === `${dateKey}::${task.id}`}
+                          aria-haspopup="menu"
+                          aria-label={`Actions for "${task.title}"`}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                        >
+                          <MoreHorizontal className="h-4 w-4" strokeWidth={1.85} />
+                        </button>
+
+                        {openMenuKey === `${dateKey}::${task.id}` && (
+                          <div
+                            role="menu"
+                            className="absolute right-0 top-full mt-1 z-30 w-36 rounded-xl border border-hairline bg-surface shadow-lg py-1 text-xs"
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenMenuKey(null);
+                                onEditTask(task, dateKey);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.85} />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenMenuKey(null);
+                                void onDeleteTask(task.id);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-rose-600 dark:text-rose-400 hover:bg-surface-subtle transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+                              <span>{task.recurrence ? 'Delete series' : 'Delete'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
 
                       <button
                         type="button"

@@ -7,10 +7,13 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  CircleDot,
   Folder,
   FolderOpen,
   FolderPlus,
   List,
+  Maximize2,
+  Minus,
   Network,
   Pencil,
   Pin,
@@ -32,10 +35,11 @@ import {
   normalizeFolderPath,
   type FolderTreeNode,
 } from '../../utils/noteFolders';
+import { buildNoteGraph } from '../../utils/noteGraph';
 import { stripMarkdown } from '../../utils/noteMarkdown';
 import { getBacklinksForNote } from '../../utils/noteMentions';
 import { FolderPickerPopover } from '../notes/FolderPickerPopover';
-import { NotesGraphView } from '../notes/NotesGraphView';
+import { NotesGraphView, type NotesGraphViewHandle } from '../notes/NotesGraphView';
 import { RichNoteEditor, type RichNoteEditorHandle } from '../notes/RichNoteEditor';
 
 type SaveState = 'idle' | 'saving' | 'saved';
@@ -407,6 +411,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   const [searchQuery, setSearchQuery] = useState('');
   const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
   const [viewMode, setViewMode] = useState<NotesViewMode>('list');
+  const [showOrphans, setShowOrphans] = useState(true);
   const [newlyCreatedId, setNewlyCreatedId] = useState<string | null>(null);
   const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedNoteSnapshot | null>(null);
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
@@ -421,6 +426,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   const undoTimerRef = useRef<number | null>(null);
   const newFolderInputRef = useRef<HTMLInputElement | null>(null);
   const renameFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const graphRef = useRef<NotesGraphViewHandle | null>(null);
 
   const clearUndoTimer = () => {
     if (undoTimerRef.current !== null) {
@@ -496,6 +502,14 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
         includeEmptyFolders: noteFilter !== 'daily',
       }),
     [data.noteFolders, regularNotes, noteFilter],
+  );
+
+  const noteGraph = useMemo(
+    () =>
+      viewMode === 'graph'
+        ? buildNoteGraph(filterScopedNotes, data.keepNotes, { showOrphans })
+        : null,
+    [viewMode, filterScopedNotes, data.keepNotes, showOrphans],
   );
 
   const expandFolderWithAncestors = (folderPath: string) => {
@@ -1004,8 +1018,8 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full">
       <div className="shrink-0 bg-canvas">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-6 sm:pt-10 pb-5 space-y-5">
-          <header className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-hairline">
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-5 sm:pt-7 pb-3.5 space-y-3.5">
+          <header className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-hairline">
             <div className="flex items-center gap-3">
               <h1 className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-ink">
                 Notes
@@ -1068,7 +1082,7 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
             </div>
           </header>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <div className="relative flex-1 min-w-0">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
@@ -1080,53 +1094,121 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={viewMode === 'graph' ? 'Highlight notes...' : 'Search notes...'}
                 aria-label="Search notes"
-                className="w-full rounded-xl border border-hairline bg-surface pl-9 pr-9 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent transition-colors"
+                className="w-full h-9 rounded-xl border border-hairline bg-surface pl-9 pr-9 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent transition-colors"
               />
               {searchQuery !== '' && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
 
-            <div
-              role="group"
-              aria-label="Filter notes"
-              className="inline-flex self-start sm:self-auto items-center rounded-xl border border-hairline bg-surface-subtle p-1"
-            >
-              {FILTER_OPTIONS.map((option) => {
-                const active = noteFilter === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setNoteFilter(option.value)}
-                    aria-pressed={active}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-surface text-ink shadow-xs'
-                        : 'text-ink-muted hover:text-ink'
-                    }`}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div
+                role="group"
+                aria-label="Filter notes"
+                className="inline-flex h-9 items-center rounded-xl border border-hairline bg-surface-subtle p-1"
+              >
+                {FILTER_OPTIONS.map((option) => {
+                  const active = noteFilter === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setNoteFilter(option.value)}
+                      aria-pressed={active}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-surface text-ink shadow-xs'
+                          : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {viewMode === 'graph' && noteGraph && (
+                <>
+                  {noteGraph.orphanCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowOrphans((prev) => !prev)}
+                      aria-pressed={!showOrphans}
+                      title={
+                        showOrphans
+                          ? 'Hide unlinked notes'
+                          : `Show ${noteGraph.orphanCount} unlinked notes`
+                      }
+                      className={`inline-flex h-9 items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                        showOrphans
+                          ? 'border-hairline bg-surface text-ink-secondary hover:text-ink hover:bg-surface-subtle'
+                          : 'border-accent/30 bg-accent-soft/80 text-accent'
+                      }`}
+                    >
+                      <CircleDot className="h-3.5 w-3.5" strokeWidth={1.85} />
+                      <span>
+                        {showOrphans
+                          ? 'Hide unlinked'
+                          : `Unlinked (${noteGraph.orphanCount})`}
+                      </span>
+                    </button>
+                  )}
+
+                  <div
+                    role="group"
+                    aria-label="Graph zoom controls"
+                    className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-hairline bg-surface p-1"
                   >
-                    {option.label}
-                  </button>
-                );
-              })}
+                    <button
+                      type="button"
+                      onClick={() => graphRef.current?.zoomIn()}
+                      aria-label="Zoom in"
+                      title="Zoom in"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => graphRef.current?.zoomOut()}
+                      aria-label="Zoom out"
+                      title="Zoom out"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                    >
+                      <Minus className="h-3.5 w-3.5" strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => graphRef.current?.fitToView()}
+                      aria-label="Fit graph to view"
+                      title="Fit to view (or double-click canvas)"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.85} />
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      {viewMode === 'graph' ? (
+      {viewMode === 'graph' && noteGraph ? (
         <div className="flex-1 min-h-0 flex flex-col w-full border-t border-hairline">
           <NotesGraphView
-            visibleNotes={filterScopedNotes}
-            allNotes={data.keepNotes}
+            ref={graphRef}
+            graph={noteGraph}
+            totalNotesCount={data.keepNotes.length}
+            showOrphans={showOrphans}
+            onShowOrphans={() => setShowOrphans(true)}
             searchQuery={searchQuery}
             onCreateNote={() => void handleCreateNote()}
             theme={data.preferences.theme}

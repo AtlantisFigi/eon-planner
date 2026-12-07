@@ -461,7 +461,7 @@ export function TaskEditModal({
               <button
                 type="submit"
                 disabled={!title.trim() || isTimeRangeInvalid || isEndDateInvalid || isSaving}
-                className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-accent-solid text-accent-on-solid text-xs font-medium hover:bg-accent-solid-hover disabled:opacity-50 transition-colors cursor-pointer"
               >
                 {mode === 'create' ? 'Add' : 'Save'}
               </button>

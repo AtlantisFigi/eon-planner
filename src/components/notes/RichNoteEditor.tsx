@@ -990,7 +990,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                   type="submit"
                   aria-label="Apply link"
                   title="Apply link"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-white hover:bg-accent-hover cursor-pointer"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent-solid text-accent-on-solid hover:bg-accent-solid-hover cursor-pointer"
                 >
                   <Check className="h-3.5 w-3.5" strokeWidth={2} />
                 </button>

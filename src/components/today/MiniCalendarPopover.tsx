@@ -114,7 +114,7 @@ export function MiniCalendarPopover({
               aria-current={isSelected ? 'date' : undefined}
               className={`h-8 w-full rounded-lg text-xs tabular-nums transition-colors cursor-pointer ${
                 isSelected
-                  ? 'bg-accent text-white font-medium'
+                  ? 'bg-accent-solid text-accent-on-solid font-medium'
                   : isToday
                     ? 'text-accent font-semibold ring-1 ring-accent/40 hover:bg-accent-soft/60'
                     : day.inCurrentMonth

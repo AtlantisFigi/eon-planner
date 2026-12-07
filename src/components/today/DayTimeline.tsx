@@ -196,7 +196,7 @@ export function DayTimeline({
                 type="button"
                 onClick={() => onCreateAtTime(`${String(hour).padStart(2, '0')}:30`)}
                 aria-label={`Add event at ${String(hour).padStart(2, '0')}:30`}
-                className="group flex items-center h-1/2 w-full px-2 text-left border-t border-dashed border-hairline/35 hover:bg-accent-soft/25 transition-colors cursor-pointer"
+                className="group flex items-center h-1/2 w-full px-2 text-left border-t border-dashed border-hairline/45 dark:border-hairline-strong/45 hover:bg-accent-soft/25 transition-colors cursor-pointer"
               >
                 <span className="hidden sm:inline text-[11px] font-medium text-accent/80 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
                   + {String(hour).padStart(2, '0')}:30

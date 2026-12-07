@@ -82,7 +82,7 @@ export function CalendarMonthView({
                   aria-label={`Open ${cell.dateKey}`}
                   className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     isToday
-                      ? 'bg-accent text-white font-medium'
+                      ? 'bg-accent-solid text-accent-on-solid font-medium'
                       : cell.inCurrentMonth
                         ? 'text-ink font-medium hover:bg-surface-subtle'
                         : 'text-ink-muted/70 hover:bg-surface-subtle'
@@ -149,7 +149,7 @@ export function CalendarMonthView({
               <span
                 className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-sm tabular-nums ${
                   isToday
-                    ? 'bg-accent text-white font-medium'
+                    ? 'bg-accent-solid text-accent-on-solid font-medium'
                     : cell.inCurrentMonth
                       ? 'text-ink'
                       : 'text-ink-muted/55'

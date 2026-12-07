@@ -255,7 +255,7 @@ export function CalendarWeekView({
                 </span>
                 <span
                   className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-sm tabular-nums ${
-                    isToday ? 'bg-accent text-white font-medium' : 'text-ink font-normal'
+                    isToday ? 'bg-accent-solid text-accent-on-solid font-medium' : 'text-ink font-normal'
                   }`}
                 >
                   {getDayNumber(dateKey)}
@@ -317,7 +317,7 @@ export function CalendarWeekView({
                         onCreateAtSlot(dateKey, `${String(hour).padStart(2, '0')}:30`)
                       }
                       aria-label={`Add event on ${formatShortDate(dateKey)} at ${String(hour).padStart(2, '0')}:30`}
-                      className="h-1/2 w-full text-left border-t border-dashed border-hairline/30 hover:bg-accent-soft/25 transition-colors cursor-pointer"
+                      className="h-1/2 w-full text-left border-t border-dashed border-hairline/40 dark:border-hairline-strong/45 hover:bg-accent-soft/25 transition-colors cursor-pointer"
                     />
                   </div>
                 ))}

@@ -365,17 +365,17 @@ export function SettingsView() {
           <div
             role="radiogroup"
             aria-label="Theme mode"
-            className="inline-flex flex-wrap rounded-xl border border-hairline bg-surface-subtle p-1 gap-1"
+            className="inline-flex flex-wrap rounded-xl border border-hairline bg-track p-1 gap-1"
           >
             <button
               type="button"
               role="radio"
               aria-checked={theme === 'light'}
               onClick={() => void updatePreferences({ theme: 'light' })}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              className={`px-4 py-2 rounded-lg text-sm font-medium cursor-pointer ${
                 theme === 'light'
-                  ? 'bg-surface text-ink shadow-xs border border-hairline'
-                  : 'text-ink-secondary hover:text-ink'
+                  ? 'bg-surface-raised text-ink shadow-xs border border-hairline'
+                  : 'border border-transparent text-ink-secondary hover:text-ink'
               }`}
             >
               Light
@@ -386,10 +386,10 @@ export function SettingsView() {
               role="radio"
               aria-checked={theme === 'dark'}
               onClick={() => void updatePreferences({ theme: 'dark' })}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              className={`px-4 py-2 rounded-lg text-sm font-medium cursor-pointer ${
                 theme === 'dark'
-                  ? 'bg-surface text-ink shadow-xs border border-hairline'
-                  : 'text-ink-secondary hover:text-ink'
+                  ? 'bg-surface-raised text-ink shadow-xs border border-hairline'
+                  : 'border border-transparent text-ink-secondary hover:text-ink'
               }`}
             >
               Dark
@@ -494,7 +494,7 @@ export function SettingsView() {
                       type="button"
                       disabled={isUploadingLocal}
                       onClick={() => void handleMergeLocalToCloud()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-solid text-accent-on-solid text-xs font-medium hover:bg-accent-solid-hover disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <Cloud className="h-3.5 w-3.5" strokeWidth={1.85} />
                       <span>
@@ -540,7 +540,7 @@ export function SettingsView() {
             <button
               type="button"
               onClick={() => void signInWithGoogle()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-solid text-accent-on-solid text-sm font-medium hover:bg-accent-solid-hover transition-colors cursor-pointer"
             >
               <Cloud className="h-4 w-4" strokeWidth={1.85} />
               <span>Sign in with Google</span>
@@ -587,7 +587,7 @@ export function SettingsView() {
               type="button"
               onClick={() => void handleExport()}
               disabled={isExporting || isImporting}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-solid text-accent-on-solid text-sm font-medium hover:bg-accent-solid-hover disabled:opacity-50 transition-colors cursor-pointer"
             >
               <Download className="h-4 w-4" strokeWidth={1.85} />
               <span>{isExporting ? 'Exporting...' : 'Export JSON'}</span>
@@ -678,7 +678,7 @@ export function SettingsView() {
                 isExportingObsidian ||
                 data.keepNotes.length === 0
               }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-solid text-accent-on-solid text-sm font-medium hover:bg-accent-solid-hover disabled:opacity-50 transition-colors cursor-pointer"
             >
               <Download className="h-4 w-4" strokeWidth={1.85} />
               <span>{isExportingObsidian ? 'Exporting...' : 'Export Obsidian .zip'}</span>
@@ -930,10 +930,10 @@ export function SettingsView() {
                   type="button"
                   disabled={isImporting}
                   onClick={() => void handleConfirmImport()}
-                  className={`px-4 py-2 rounded-xl text-white text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer ${
+                  className={`px-4 py-2 rounded-xl text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer ${
                     importMode === 'replace'
-                      ? 'bg-rose-600 hover:bg-rose-700 dark:bg-rose-600 dark:hover:bg-rose-500'
-                      : 'bg-accent hover:bg-accent-hover'
+                      ? 'bg-rose-600 text-white hover:bg-rose-700 dark:bg-rose-600 dark:hover:bg-rose-500'
+                      : 'bg-accent-solid text-accent-on-solid hover:bg-accent-solid-hover'
                   }`}
                 >
                   {isImporting
@@ -1120,7 +1120,7 @@ export function SettingsView() {
                       pendingObsidian.folders.length === 0)
                   }
                   onClick={() => void handleConfirmObsidianImport()}
-                  className="px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-accent-solid hover:bg-accent-solid-hover text-accent-on-solid text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {isImportingObsidian
                     ? 'Importing...'

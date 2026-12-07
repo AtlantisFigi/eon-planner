@@ -218,14 +218,15 @@ export const NotesGraphView = forwardRef<NotesGraphViewHandle, NotesGraphViewPro
       ctx.clearRect(0, 0, width, height);
 
       // 0. Subtle dot-grid paper background synced to world transform
+      const isDark = document.documentElement.classList.contains('dark');
       const baseStep = 32;
       const screenStep = baseStep * k;
       const step =
         screenStep < 16 ? screenStep * 2 : screenStep > 72 ? screenStep / 2 : screenStep;
       const offsetX = ((tx % step) + step) % step;
       const offsetY = ((ty % step) + step) % step;
-      ctx.fillStyle = palette.hairlineStrong;
-      ctx.globalAlpha = clamp((step - 10) / 36, 0.14, 0.4);
+      ctx.fillStyle = isDark ? palette.inkMuted : palette.hairlineStrong;
+      ctx.globalAlpha = clamp((step - 10) / 36, isDark ? 0.22 : 0.16, isDark ? 0.45 : 0.42);
       for (let gx = offsetX; gx < width; gx += step) {
         for (let gy = offsetY; gy < height; gy += step) {
           ctx.fillRect(gx - 0.75, gy - 0.75, 1.5, 1.5);
@@ -244,8 +245,8 @@ export const NotesGraphView = forwardRef<NotesGraphViewHandle, NotesGraphViewPro
         const srcId = src.id;
         const tgtId = tgt.id;
 
-        let alpha = 0.72;
-        let stroke = palette.hairlineStrong;
+        let alpha = isDark ? 0.65 : 0.72;
+        let stroke = isDark ? palette.inkMuted : palette.hairlineStrong;
         let lineWidth = link.bidirectional ? 1.35 / Math.sqrt(k) : 1 / Math.sqrt(k);
 
         if (focusId) {

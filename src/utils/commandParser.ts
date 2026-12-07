@@ -1,6 +1,6 @@
 import type { KeepNote, PlannerData, Task, YearPlan } from '../types/planner';
-import { addDays, getDaysInMonth, parseDateKey, toDateKey } from './date';
-import { stripMarkdown } from './noteMarkdown';
+import { addDays, getDaysInMonth, getNoteDisplayTitle, parseDateKey, toDateKey } from './date';
+import { formatNotePreview, stripMarkdown } from './noteMarkdown';
 import { isTaskCompletedOnDate, occursOnDate } from './recurrence';
 
 export interface ParsedDateMatch {
@@ -459,7 +459,11 @@ function scoreItemMatch(
 }
 
 function buildMatchSnippet(plainText: string, tokens: string[]): string {
-  const compact = plainText.replace(/\s+/g, ' ').trim();
+  const compact = plainText
+    .split('\n')
+    .map((line) => line.replace(/[.…]+$/, '').trim())
+    .filter(Boolean)
+    .join(' · ');
   if (!compact) return '';
 
   const lower = compact.toLowerCase();
@@ -472,14 +476,15 @@ function buildMatchSnippet(plainText: string, tokens: string[]): string {
   }
 
   if (firstIdx === -1 || compact.length <= 96) {
-    return compact.length > 96 ? `${compact.slice(0, 95)}…` : compact;
+    if (compact.length <= 96) return compact;
+    return `${compact.slice(0, 95).replace(/[.…\s·]+$/, '')}…`;
   }
 
   const start = Math.max(0, firstIdx - 24);
   const end = Math.min(compact.length, start + 96);
   const prefix = start > 0 ? '…' : '';
   const suffix = end < compact.length ? '…' : '';
-  return `${prefix}${compact.slice(start, end).trim()}${suffix}`;
+  return `${prefix}${compact.slice(start, end).trim().replace(/[.…·]+$/, '')}${suffix}`;
 }
 
 export function isDailyKeepNote(note: KeepNote): boolean {
@@ -578,14 +583,15 @@ export function searchPlannerData(
   const scoredNotes: { item: NoteSearchResult; score: number }[] = [];
   for (const note of notePool) {
     const plainContent = stripMarkdown(note.content);
-    const match = scoreItemMatch(note.title || 'Untitled note', plainContent, fullQuery, tokens);
+    const searchableTitle = `${note.title || ''} ${getNoteDisplayTitle(note)}`.trim();
+    const match = scoreItemMatch(searchableTitle, plainContent, fullQuery, tokens);
     if (!match.matched) continue;
 
     scoredNotes.push({
       item: {
         note,
         isDaily: isDailyKeepNote(note),
-        preview: buildMatchSnippet(plainContent, tokens),
+        preview: buildMatchSnippet(formatNotePreview(note.content, 'inline'), tokens),
       },
       score: match.score + (note.pinned ? 5 : 0),
     });

@@ -133,6 +133,32 @@ export function formatShortDate(dateKey: string, referenceYear?: number): string
   });
 }
 
+export function formatDailyNoteTitle(dateKey: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return dateKey;
+  const target = parseDateKey(dateKey);
+  if (Number.isNaN(target.getTime())) return dateKey;
+  return target.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+export function getNoteDisplayTitle(note: {
+  id?: string;
+  title: string;
+  dailyDate?: string;
+}): string {
+  const dailyDate =
+    note.dailyDate ?? (note.id?.startsWith('daily-') ? note.id.slice('daily-'.length) : undefined);
+  const trimmed = note.title.trim();
+  if (dailyDate && (trimmed === '' || trimmed === dailyDate)) {
+    return formatDailyNoteTitle(dailyDate);
+  }
+  return trimmed || 'Untitled note';
+}
+
 export function formatMonthYear(year: number, monthIndex: number): string {
   return new Date(year, monthIndex, 1).toLocaleDateString('en-US', {
     month: 'long',

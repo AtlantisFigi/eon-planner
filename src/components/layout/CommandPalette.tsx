@@ -25,10 +25,11 @@ import {
   addDays,
   formatShortDate,
   formatTimeRange,
+  getNoteDisplayTitle,
   getTodayKey,
   toDateKey,
 } from '../../utils/date';
-import { stripMarkdown } from '../../utils/noteMarkdown';
+import { formatNotePreview } from '../../utils/noteMarkdown';
 
 interface PaletteItem {
   id: string;
@@ -238,7 +239,7 @@ export function CommandPalette() {
             },
             render: () => {
               const isDaily = isDailyKeepNote(note);
-              const preview = stripMarkdown(note.content).replace(/\s+/g, ' ').trim();
+              const preview = formatNotePreview(note.content, 'inline');
               return (
                 <div className="flex items-center justify-between gap-3 w-full min-w-0">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -250,7 +251,7 @@ export function CommandPalette() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-sm text-ink truncate">
-                          {note.title.trim() || 'Untitled note'}
+                          {getNoteDisplayTitle(note)}
                         </span>
                         {note.pinned && (
                           <Pin className="h-3 w-3 text-accent shrink-0" strokeWidth={2} />
@@ -463,7 +464,7 @@ export function CommandPalette() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-sm text-ink truncate">
-                      {entry.note.title.trim() || 'Untitled note'}
+                      {getNoteDisplayTitle(entry.note)}
                     </span>
                     {entry.note.pinned && (
                       <Pin className="h-3 w-3 shrink-0 text-accent" strokeWidth={2} />

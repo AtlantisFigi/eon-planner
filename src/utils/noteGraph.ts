@@ -1,5 +1,6 @@
 import type { KeepNote } from '../types/planner';
-import { stripMarkdown } from './noteMarkdown';
+import { getNoteDisplayTitle } from './date';
+import { formatNotePreview } from './noteMarkdown';
 import { extractMentionedNotes } from './noteMentions';
 
 export interface NoteGraphNode {
@@ -96,11 +97,11 @@ export function buildNoteGraph(
 
     return {
       id: note.id,
-      title: note.title.trim() || 'Untitled note',
+      title: getNoteDisplayTitle(note),
       folder: note.folder,
       pinned: note.pinned,
       isDaily: isDailyNote(note),
-      preview: stripMarkdown(note.content),
+      preview: formatNotePreview(note.content, 'inline'),
       degree,
       outgoingCount: outgoingCount.get(note.id) ?? 0,
       incomingCount: incomingCount.get(note.id) ?? 0,

@@ -584,3 +584,24 @@ export function stripMarkdown(markdown: string): string {
     .filter((line) => line !== '')
     .join('\n');
 }
+
+export function formatNotePreview(
+  markdown: string,
+  mode: 'multiline' | 'inline' = 'multiline',
+): string {
+  const plain = stripMarkdown(markdown);
+  if (!plain) return '';
+  if (mode === 'inline') {
+    return plain
+      .split('\n')
+      .map((line) => line.replace(/[.…]+$/, '').trim())
+      .filter(Boolean)
+      .join(' · ');
+  }
+  const lines = plain.split('\n');
+  if (lines.length <= 2) {
+    return lines.join('\n');
+  }
+  const firstTwo = [lines[0], lines[1].replace(/[.…]+$/, '')];
+  return `${firstTwo.join('\n')}…`;
+}

@@ -22,6 +22,11 @@ import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  BetweenHorizontalEnd,
+  BetweenVerticalEnd,
   Bold,
   CalendarPlus,
   Check,
@@ -43,6 +48,7 @@ import {
   StickyNote,
   Strikethrough,
   Table2,
+  Trash2,
   Unlink,
   X,
 } from 'lucide-react';
@@ -59,9 +65,17 @@ import { isCalendarEvent } from '../../utils/recurrence';
 import { TaskEditModal } from '../today/TaskEditModal';
 import { EditorPopupMenu, type PopupMenuItem } from './EditorPopupMenu';
 import { LinkedTaskItemNodeView, NoteTaskLinkContext } from './LinkedTaskItemNodeView';
+import { TableActionsPopover } from './TableActionsPopover';
 import { TableControls } from './TableControls';
 import { TableGridPicker } from './TableGridPicker';
-import { exitTableBelow, handleTableEnterKey, handleTableTabKey } from './tableUtils';
+import {
+  exitTableBelow,
+  getColumnAlign,
+  getTableLocationAtPos,
+  handleTableEnterKey,
+  handleTableTabKey,
+  setTableColumnAlign,
+} from './tableUtils';
 import { TaskItemPopover } from './TaskItemPopover';
 
 export interface RichNoteEditorHandle {
@@ -405,6 +419,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
 
     const [toolbarScrollFade, setToolbarScrollFade] = useState({ left: false, right: false });
     const [tablePickerAnchor, setTablePickerAnchor] = useState<DOMRect | null>(null);
+    const [tableActionsAnchor, setTableActionsAnchor] = useState<DOMRect | null>(null);
     const [mentionState, setMentionState] = useState<ActiveSuggestionState<MentionItem> | null>(
       null,
     );
@@ -909,6 +924,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
       setSlashState(null);
       setTaskPopover(null);
       setTablePickerAnchor(null);
+      setTableActionsAnchor(null);
       // Only re-initialize full editor document when noteId changes
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editor, noteId]);
@@ -1104,6 +1120,25 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
       editor && (editor.isActive('taskItem') || editor.isActive('listItem')),
     );
     const isInTable = Boolean(editor && editor.isActive('table'));
+    const activeTableLoc =
+      editor && isInTable ? getTableLocationAtPos(editor, editor.state.selection.from) : null;
+    const activeTableAlign = activeTableLoc ? getColumnAlign(activeTableLoc) : null;
+
+    useEffect(() => {
+      if (!isInTable) {
+        setTableActionsAnchor(null);
+      } else {
+        setTablePickerAnchor(null);
+      }
+    }, [isInTable]);
+
+    const cycleActiveColumnAlign = () => {
+      if (!editor || !activeTableLoc) return;
+      const order: TableAlignment[] = ['left', 'center', 'right', null];
+      const idx = order.indexOf(activeTableAlign);
+      const next = order[(idx + 1) % order.length];
+      setTableColumnAlign(editor, activeTableLoc, next);
+    };
 
     const syncToolbarFade = useCallback(() => {
       const el = toolbarRef.current;
@@ -1124,7 +1159,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
       const observer = new ResizeObserver(syncToolbarFade);
       observer.observe(el);
       return () => observer.disconnect();
-    }, [syncToolbarFade, canIndent, editor]);
+    }, [syncToolbarFade, canIndent, isInTable, editor]);
 
     return (
       <div className="space-y-3">
@@ -1233,24 +1268,27 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
               type="button"
               data-table-trigger
               onClick={() => {
-                if (!isInTable) {
-                  const rect = tableToolbarButtonRef.current?.getBoundingClientRect();
-                  if (!rect) {
-                    editor
-                      .chain()
-                      .focus()
-                      .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-                      .run();
-                    return;
-                  }
-                  setTablePickerAnchor((prev) => (prev ? null : rect));
+                const rect = tableToolbarButtonRef.current?.getBoundingClientRect();
+                if (isInTable) {
+                  if (!rect) return;
+                  setTableActionsAnchor((prev) => (prev ? null : rect));
+                  return;
                 }
+                if (!rect) {
+                  editor
+                    .chain()
+                    .focus()
+                    .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                    .run();
+                  return;
+                }
+                setTablePickerAnchor((prev) => (prev ? null : rect));
               }}
-              aria-label="Insert table"
-              aria-pressed={isInTable || Boolean(tablePickerAnchor)}
-              title="Insert table"
+              aria-label={isInTable ? 'Table options' : 'Insert table'}
+              aria-pressed={isInTable || Boolean(tablePickerAnchor) || Boolean(tableActionsAnchor)}
+              title={isInTable ? 'Table options' : 'Insert table'}
               className={`inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                isInTable || tablePickerAnchor
+                isInTable || tablePickerAnchor || tableActionsAnchor
                   ? 'bg-accent-soft text-accent'
                   : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
               }`}
@@ -1333,6 +1371,59 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                 </ToolbarButton>
               </>
             )}
+
+            {isInTable && activeTableLoc && (
+              <>
+                <span className="mx-1 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
+                <ToolbarButton
+                  active={false}
+                  label="Insert row below"
+                  onClick={() => editor.chain().focus().addRowAfter().run()}
+                >
+                  <BetweenHorizontalEnd className="h-3.5 w-3.5" strokeWidth={1.9} />
+                </ToolbarButton>
+                <ToolbarButton
+                  active={false}
+                  label="Insert column right"
+                  onClick={() => editor.chain().focus().addColumnAfter().run()}
+                >
+                  <BetweenVerticalEnd className="h-3.5 w-3.5" strokeWidth={1.9} />
+                </ToolbarButton>
+                <ToolbarButton
+                  active={Boolean(activeTableAlign)}
+                  label={
+                    activeTableAlign
+                      ? `Column alignment: ${activeTableAlign} (click to cycle)`
+                      : 'Align column (click to cycle)'
+                  }
+                  onClick={cycleActiveColumnAlign}
+                >
+                  {activeTableAlign === 'center' ? (
+                    <AlignCenter className="h-3.5 w-3.5" strokeWidth={1.9} />
+                  ) : activeTableAlign === 'right' ? (
+                    <AlignRight className="h-3.5 w-3.5" strokeWidth={1.9} />
+                  ) : (
+                    <AlignLeft className="h-3.5 w-3.5" strokeWidth={1.9} />
+                  )}
+                </ToolbarButton>
+                <button
+                  type="button"
+                  disabled={activeTableLoc.isHeaderRow || activeTableLoc.rowCount <= 1}
+                  onClick={() => editor.chain().focus().deleteRow().run()}
+                  aria-label="Delete row"
+                  title={
+                    activeTableLoc.isHeaderRow ? 'Header row cannot be deleted' : 'Delete row'
+                  }
+                  className={`inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                    activeTableLoc.isHeaderRow || activeTableLoc.rowCount <= 1
+                      ? 'opacity-35 cursor-not-allowed text-ink-muted'
+                      : 'text-ink-secondary hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer'
+                  }`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.9} />
+                </button>
+              </>
+            )}
             </div>
 
             {toolbarScrollFade.left && (
@@ -1373,6 +1464,14 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
               editor.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run();
             }}
             onClose={() => setTablePickerAnchor(null)}
+          />
+        )}
+
+        {editor && tableActionsAnchor && isInTable && (
+          <TableActionsPopover
+            editor={editor}
+            anchorRect={tableActionsAnchor}
+            onClose={() => setTableActionsAnchor(null)}
           />
         )}
 

@@ -60,6 +60,7 @@ import { TaskEditModal } from '../today/TaskEditModal';
 import { EditorPopupMenu, type PopupMenuItem } from './EditorPopupMenu';
 import { LinkedTaskItemNodeView, NoteTaskLinkContext } from './LinkedTaskItemNodeView';
 import { TableControls } from './TableControls';
+import { TableGridPicker } from './TableGridPicker';
 import { exitTableBelow, handleTableEnterKey, handleTableTabKey } from './tableUtils';
 import { TaskItemPopover } from './TaskItemPopover';
 
@@ -400,8 +401,10 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     const linkInputRef = useRef<HTMLInputElement | null>(null);
     const toolbarRef = useRef<HTMLDivElement | null>(null);
     const taskToolbarButtonRef = useRef<HTMLButtonElement | null>(null);
+    const tableToolbarButtonRef = useRef<HTMLButtonElement | null>(null);
 
     const [toolbarScrollFade, setToolbarScrollFade] = useState({ left: false, right: false });
+    const [tablePickerAnchor, setTablePickerAnchor] = useState<DOMRect | null>(null);
     const [mentionState, setMentionState] = useState<ActiveSuggestionState<MentionItem> | null>(
       null,
     );
@@ -905,6 +908,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
       setMentionState(null);
       setSlashState(null);
       setTaskPopover(null);
+      setTablePickerAnchor(null);
       // Only re-initialize full editor document when noteId changes
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editor, noteId]);
@@ -1224,17 +1228,35 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             >
               <FileCode2 className="h-3.5 w-3.5" strokeWidth={1.9} />
             </ToolbarButton>
-            <ToolbarButton
-              active={isInTable}
-              label="Insert table"
+            <button
+              ref={tableToolbarButtonRef}
+              type="button"
+              data-table-trigger
               onClick={() => {
                 if (!isInTable) {
-                  editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+                  const rect = tableToolbarButtonRef.current?.getBoundingClientRect();
+                  if (!rect) {
+                    editor
+                      .chain()
+                      .focus()
+                      .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                      .run();
+                    return;
+                  }
+                  setTablePickerAnchor((prev) => (prev ? null : rect));
                 }
               }}
+              aria-label="Insert table"
+              aria-pressed={isInTable || Boolean(tablePickerAnchor)}
+              title="Insert table"
+              className={`inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                isInTable || tablePickerAnchor
+                  ? 'bg-accent-soft text-accent'
+                  : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
+              }`}
             >
               <Table2 className="h-3.5 w-3.5" strokeWidth={1.9} />
-            </ToolbarButton>
+            </button>
             <ToolbarButton
               active={false}
               label="Divider"
@@ -1342,6 +1364,17 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             <TableControls editor={editor} containerRef={editorContainerRef} />
           </div>
         </NoteTaskLinkContext.Provider>
+
+        {editor && tablePickerAnchor && !isInTable && (
+          <TableGridPicker
+            anchorRect={tablePickerAnchor}
+            onSelect={(rows, cols) => {
+              setTablePickerAnchor(null);
+              editor.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run();
+            }}
+            onClose={() => setTablePickerAnchor(null)}
+          />
+        )}
 
         {taskPopover && (
           <TaskItemPopover

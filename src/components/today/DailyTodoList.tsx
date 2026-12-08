@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { Check, GripVertical, MoreHorizontal, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Check, GripVertical, MoreHorizontal, Pencil, Plus, Repeat, StickyNote, Trash2 } from 'lucide-react';
+import { usePlanner } from '../../context/PlannerContext';
 import {
   createEdgeAutoScroller,
   findVerticalListDropTarget,
@@ -8,6 +9,7 @@ import {
   useSuppressClickAfterDrag,
 } from '../../hooks/usePointerDrag';
 import type { Task } from '../../types/planner';
+import { getNoteDisplayTitle } from '../../utils/date';
 import { isTaskCompletedOnDate, sortPriorityTasks } from '../../utils/recurrence';
 
 interface DailyTodoListProps {
@@ -39,7 +41,12 @@ export function DailyTodoList({
   onReorderTasks,
   onEditTask,
 }: DailyTodoListProps) {
+  const { data, openNote } = usePlanner();
   const [title, setTitle] = useState('');
+  const notesById = useMemo(
+    () => new Map(data.keepNotes.map((n) => [n.id, n])),
+    [data.keepNotes],
+  );
   const [openMenuTaskId, setOpenMenuTaskId] = useState<string | null>(null);
   const [dragGhost, setDragGhost] = useState<DragGhostState | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
@@ -246,40 +253,64 @@ export function DailyTodoList({
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (shouldSuppressClick()) return;
-                    onEditTask(task);
-                  }}
-                  className="flex-1 min-w-0 text-left cursor-pointer"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <span
-                      className={`block text-[15px] leading-snug break-words transition-colors ${
-                        isCompleted ? 'line-through text-ink-muted' : 'text-ink'
-                      }`}
-                    >
-                      {task.title}
+                <div className="flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (shouldSuppressClick()) return;
+                      onEditTask(task);
+                    }}
+                    className="w-full text-left cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        className={`block text-[15px] leading-snug break-words transition-colors ${
+                          isCompleted ? 'line-through text-ink-muted' : 'text-ink'
+                        }`}
+                      >
+                        {task.title}
+                      </span>
+                      {task.recurrence && (
+                        <Repeat
+                          className="h-3 w-3 shrink-0 text-ink-muted"
+                          strokeWidth={1.85}
+                          aria-label="Recurring task"
+                        />
+                      )}
                     </span>
-                    {task.recurrence && (
-                      <Repeat
-                        className="h-3 w-3 shrink-0 text-ink-muted"
-                        strokeWidth={1.85}
-                        aria-label="Recurring task"
-                      />
+                    {task.notes && (
+                      <span
+                        className={`mt-0.5 block text-xs line-clamp-1 ${
+                          isCompleted ? 'text-ink-muted/70' : 'text-ink-muted'
+                        }`}
+                      >
+                        {task.notes}
+                      </span>
                     )}
-                  </span>
-                  {task.notes && (
-                    <span
-                      className={`mt-0.5 block text-xs line-clamp-1 ${
-                        isCompleted ? 'text-ink-muted/70' : 'text-ink-muted'
-                      }`}
-                    >
-                      {task.notes}
-                    </span>
-                  )}
-                </button>
+                  </button>
+                  {(() => {
+                    const sourceNote = task.sourceNoteId
+                      ? notesById.get(task.sourceNoteId)
+                      : undefined;
+                    if (!sourceNote) return null;
+                    const noteTitle = getNoteDisplayTitle(sourceNote);
+                    return (
+                      <button
+                        type="button"
+                        data-no-drag
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openNote(sourceNote.id);
+                        }}
+                        title={`Open note "${noteTitle}"`}
+                        className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full border border-hairline bg-surface-subtle/80 px-2 py-0.5 text-[11px] font-medium text-ink-secondary hover:text-accent hover:border-accent/35 transition-colors cursor-pointer"
+                      >
+                        <StickyNote className="h-2.5 w-2.5 shrink-0" strokeWidth={1.9} />
+                        <span className="truncate">{noteTitle}</span>
+                      </button>
+                    );
+                  })()}
+                </div>
 
                 <div className="relative sm:hidden shrink-0 -my-1" data-task-row-menu>
                   <button

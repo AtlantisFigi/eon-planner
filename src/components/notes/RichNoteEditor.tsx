@@ -16,11 +16,12 @@ import Placeholder from '@tiptap/extension-placeholder';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import { PluginKey } from '@tiptap/pm/state';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion';
 import {
   Bold,
+  CalendarPlus,
   Check,
   CheckSquare,
   Code,
@@ -42,13 +43,19 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import type { KeepNote } from '../../types/planner';
+import { usePlanner, type CreateTaskInput } from '../../context/PlannerContext';
+import type { KeepNote, Task } from '../../types/planner';
+import { getTodayKey } from '../../utils/date';
 import {
   editorHtmlToMarkdown,
   looksLikeMarkdown,
   markdownToEditorHtml,
 } from '../../utils/noteMarkdown';
+import { isCalendarEvent } from '../../utils/recurrence';
+import { TaskEditModal } from '../today/TaskEditModal';
 import { EditorPopupMenu, type PopupMenuItem } from './EditorPopupMenu';
+import { LinkedTaskItemNodeView, NoteTaskLinkContext } from './LinkedTaskItemNodeView';
+import { TaskItemPopover } from './TaskItemPopover';
 
 export interface RichNoteEditorHandle {
   focus: () => void;
@@ -56,6 +63,7 @@ export interface RichNoteEditorHandle {
 
 interface RichNoteEditorProps {
   noteId: string;
+  dailyNoteDate?: string;
   value: string;
   onChange: (nextMarkdown: string) => void;
   onBlur?: () => void;
@@ -63,6 +71,68 @@ interface RichNoteEditorProps {
   excludeNoteId?: string;
   onOpenNote: (noteId: string) => void;
   onCreateNote: (title: string) => Promise<KeepNote>;
+}
+
+interface TaskPopoverState {
+  pos: number;
+  anchorRect: DOMRect;
+  taskId: string | null;
+}
+
+type TaskModalState =
+  | {
+      mode: 'create';
+      pos: number;
+      initialTitle: string;
+      checked: boolean;
+    }
+  | {
+      mode: 'edit';
+      task: Task;
+    };
+
+const LinkedTaskItem = TaskItem.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      taskId: {
+        default: null,
+        keepOnSplit: false,
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-task-id') || null,
+        renderHTML: (attributes: Record<string, unknown>) =>
+          attributes.taskId ? { 'data-task-id': String(attributes.taskId) } : {},
+      },
+    };
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(LinkedTaskItemNodeView);
+  },
+});
+
+function findActiveTaskItemPos(editor: Editor | null): number | null {
+  if (!editor) return null;
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth >= 1; depth -= 1) {
+    if ($from.node(depth).type.name === 'taskItem') {
+      return $from.before(depth);
+    }
+  }
+  return null;
+}
+
+function getTaskItemInfo(
+  editor: Editor,
+  pos: number,
+): { text: string; checked: boolean; taskId: string | null } | null {
+  const node = editor.state.doc.nodeAt(pos);
+  if (!node || node.type.name !== 'taskItem') return null;
+  const firstLineText = node.firstChild?.textContent.trim() ?? '';
+  const taskId = typeof node.attrs.taskId === 'string' && node.attrs.taskId ? node.attrs.taskId : null;
+  return {
+    text: firstLineText,
+    checked: Boolean(node.attrs.checked),
+    taskId,
+  };
 }
 
 type MentionItem =
@@ -198,6 +268,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
   function RichNoteEditor(
     {
       noteId,
+      dailyNoteDate,
       value,
       onChange,
       onBlur,
@@ -208,6 +279,18 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     },
     ref,
   ) {
+    const {
+      data,
+      addTask,
+      updateTask,
+      moveTaskToDate,
+      deleteTask,
+      skipTaskOccurrence,
+      openTaskDate,
+    } = usePlanner();
+    const todayKey = getTodayKey();
+    const weekStartsOnMonday = data.preferences.weekStartsOnMonday;
+
     const notesRef = useRef(notes);
     notesRef.current = notes;
     const excludeNoteIdRef = useRef(excludeNoteId);
@@ -225,6 +308,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     const editorRef = useRef<Editor | null>(null);
     const linkInputRef = useRef<HTMLInputElement | null>(null);
     const toolbarRef = useRef<HTMLDivElement | null>(null);
+    const taskToolbarButtonRef = useRef<HTMLButtonElement | null>(null);
 
     const [toolbarScrollFade, setToolbarScrollFade] = useState({ left: false, right: false });
     const [mentionState, setMentionState] = useState<ActiveSuggestionState<MentionItem> | null>(
@@ -234,6 +318,8 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
       null,
     );
     const [bubbleState, setBubbleState] = useState<BubbleState | null>(null);
+    const [taskPopover, setTaskPopover] = useState<TaskPopoverState | null>(null);
+    const [taskModal, setTaskModal] = useState<TaskModalState | null>(null);
     const [, setSelectionTick] = useState(0);
 
     const mentionStateRef = useRef(mentionState);
@@ -489,7 +575,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
           link: false,
         }),
         TaskList,
-        TaskItem.configure({
+        LinkedTaskItem.configure({
           nested: true,
         }),
         Link.configure({
@@ -696,6 +782,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
       setBubbleState(null);
       setMentionState(null);
       setSlashState(null);
+      setTaskPopover(null);
       // Only re-initialize full editor document when noteId changes
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editor, noteId]);
@@ -787,6 +874,105 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
           : bubbleState.rect.bottom + 8;
       return { position: 'fixed' as const, top, left };
     }, [bubbleState]);
+
+    const setTaskItemTaskId = useCallback((pos: number, nextTaskId: string | null) => {
+      const currentEditor = editorRef.current;
+      if (!currentEditor) return;
+      const node = currentEditor.state.doc.nodeAt(pos);
+      if (!node || node.type.name !== 'taskItem') return;
+      const tr = currentEditor.state.tr.setNodeMarkup(pos, undefined, {
+        ...node.attrs,
+        taskId: nextTaskId,
+      });
+      currentEditor.view.dispatch(tr);
+      window.setTimeout(() => {
+        onBlurRef.current?.();
+      }, 0);
+    }, []);
+
+    const handleOpenTaskPopover = useCallback(
+      (pos: number, anchorRect: DOMRect, taskId: string | null) => {
+        setBubbleState(null);
+        setMentionState(null);
+        setSlashState(null);
+        setTaskPopover({ pos, anchorRect, taskId });
+      },
+      [],
+    );
+
+    const activeTaskItemPos = findActiveTaskItemPos(editor);
+    const activeTaskItemInfo =
+      editor && activeTaskItemPos !== null ? getTaskItemInfo(editor, activeTaskItemPos) : null;
+    const activeLinkedTask = activeTaskItemInfo?.taskId
+      ? (data.tasks.find((t) => t.id === activeTaskItemInfo.taskId) ?? null)
+      : null;
+
+    const popoverLinkedTask = taskPopover?.taskId
+      ? (data.tasks.find((t) => t.id === taskPopover.taskId) ?? null)
+      : null;
+
+    const handlePopoverSelectDate = useCallback(
+      async (pickedDate: string) => {
+        if (!taskPopover || !editor) return;
+        const info = getTaskItemInfo(editor, taskPopover.pos);
+        if (!info) return;
+
+        const existingTask = info.taskId
+          ? (data.tasks.find((t) => t.id === info.taskId) ?? null)
+          : null;
+
+        if (existingTask) {
+          if (existingTask.recurrence) {
+            await updateTask(existingTask.id, { date: pickedDate });
+          } else {
+            await moveTaskToDate(existingTask.id, pickedDate);
+          }
+          return;
+        }
+
+        const created = await addTask({
+          title: info.text || 'Untitled task',
+          date: pickedDate,
+          completed: info.checked,
+          sourceNoteId: noteId,
+        });
+        if (created) {
+          setTaskItemTaskId(taskPopover.pos, created.id);
+        }
+      },
+      [taskPopover, editor, data.tasks, updateTask, moveTaskToDate, addTask, noteId, setTaskItemTaskId],
+    );
+
+    const handlePopoverMoreOptions = useCallback(() => {
+      if (!taskPopover || !editor) return;
+      const info = getTaskItemInfo(editor, taskPopover.pos);
+      if (!info) return;
+      setTaskModal({
+        mode: 'create',
+        pos: taskPopover.pos,
+        initialTitle: info.text,
+        checked: info.checked,
+      });
+    }, [taskPopover, editor]);
+
+    const handlePopoverUnlink = useCallback(async () => {
+      if (!taskPopover) return;
+      const taskIdToUnlink = taskPopover.taskId;
+      setTaskItemTaskId(taskPopover.pos, null);
+      if (taskIdToUnlink) {
+        await updateTask(taskIdToUnlink, { sourceNoteId: undefined });
+      }
+    }, [taskPopover, setTaskItemTaskId, updateTask]);
+
+    const taskLinkContextValue = useMemo(
+      () => ({
+        tasks: data.tasks,
+        todayKey,
+        activeTaskItemPos,
+        onOpenTaskPopover: handleOpenTaskPopover,
+      }),
+      [data.tasks, todayKey, activeTaskItemPos, handleOpenTaskPopover],
+    );
 
     const canIndent = Boolean(
       editor && (editor.isActive('taskItem') || editor.isActive('listItem')),
@@ -936,6 +1122,33 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             {canIndent && (
               <>
                 <span className="mx-1 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
+                {activeTaskItemPos !== null && (
+                  <button
+                    ref={taskToolbarButtonRef}
+                    type="button"
+                    onClick={() => {
+                      const anchorRect =
+                        taskToolbarButtonRef.current?.getBoundingClientRect() ??
+                        getSelectionRect(editor);
+                      if (!anchorRect) return;
+                      handleOpenTaskPopover(
+                        activeTaskItemPos,
+                        anchorRect,
+                        activeLinkedTask?.id ?? null,
+                      );
+                    }}
+                    aria-label={activeLinkedTask ? 'Manage linked task' : 'Turn checkbox into task'}
+                    aria-pressed={Boolean(activeLinkedTask)}
+                    title={activeLinkedTask ? 'Manage linked task' : 'Turn into task'}
+                    className={`inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                      activeLinkedTask
+                        ? 'bg-accent-soft text-accent'
+                        : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
+                    }`}
+                  >
+                    <CalendarPlus className="h-3.5 w-3.5" strokeWidth={1.9} />
+                  </button>
+                )}
                 <ToolbarButton
                   active={false}
                   label="Outdent"
@@ -981,16 +1194,76 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
           </div>
         )}
 
-        <div
-          className="note-prose"
-          onMouseDown={(e) => {
-            if (bubbleState?.isLinkOpen && !(e.target as HTMLElement).closest('[data-bubble-bar]')) {
-              setBubbleState((prev) => (prev ? { ...prev, isLinkOpen: false } : null));
+        <NoteTaskLinkContext.Provider value={taskLinkContextValue}>
+          <div
+            className="note-prose"
+            onMouseDown={(e) => {
+              if (bubbleState?.isLinkOpen && !(e.target as HTMLElement).closest('[data-bubble-bar]')) {
+                setBubbleState((prev) => (prev ? { ...prev, isLinkOpen: false } : null));
+              }
+            }}
+          >
+            <EditorContent editor={editor} />
+          </div>
+        </NoteTaskLinkContext.Provider>
+
+        {taskPopover && (
+          <TaskItemPopover
+            anchorRect={taskPopover.anchorRect}
+            todayKey={todayKey}
+            weekStartsOnMonday={weekStartsOnMonday}
+            dailyNoteDate={dailyNoteDate}
+            linkedTask={popoverLinkedTask}
+            onSelectDate={(date) => void handlePopoverSelectDate(date)}
+            onMoreOptions={handlePopoverMoreOptions}
+            onEditTask={
+              popoverLinkedTask
+                ? () => setTaskModal({ mode: 'edit', task: popoverLinkedTask })
+                : undefined
             }
-          }}
-        >
-          <EditorContent editor={editor} />
-        </div>
+            onGoToTask={
+              popoverLinkedTask
+                ? () => {
+                    onBlurRef.current?.();
+                    openTaskDate(popoverLinkedTask);
+                  }
+                : undefined
+            }
+            onUnlink={popoverLinkedTask ? () => void handlePopoverUnlink() : undefined}
+            onClose={() => setTaskPopover(null)}
+          />
+        )}
+
+        {taskModal && (
+          <TaskEditModal
+            kind={
+              taskModal.mode === 'edit' && isCalendarEvent(taskModal.task) ? 'event' : 'todo'
+            }
+            mode={taskModal.mode}
+            task={taskModal.mode === 'edit' ? taskModal.task : undefined}
+            initialTitle={taskModal.mode === 'create' ? taskModal.initialTitle : undefined}
+            initialDate={
+              taskModal.mode === 'edit' ? taskModal.task.date : (dailyNoteDate ?? todayKey)
+            }
+            occurrenceDate={taskModal.mode === 'edit' ? taskModal.task.date : undefined}
+            todayKey={todayKey}
+            onSkipOccurrence={skipTaskOccurrence}
+            onClose={() => setTaskModal(null)}
+            onCreate={async (input: CreateTaskInput) => {
+              const created = await addTask({
+                ...input,
+                completed: taskModal.mode === 'create' ? taskModal.checked : false,
+                sourceNoteId: noteId,
+              });
+              if (created && taskModal.mode === 'create') {
+                setTaskItemTaskId(taskModal.pos, created.id);
+              }
+              return created;
+            }}
+            onUpdate={updateTask}
+            onDelete={deleteTask}
+          />
+        )}
 
         {/* Floating Bubble Toolbar & Link Popover */}
         {editor && bubbleState && bubbleToolbarStyle && (

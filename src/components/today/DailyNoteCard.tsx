@@ -2,7 +2,35 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import type { DailyNote } from '../../types/planner';
+import { stripTaskLinkMarkers } from '../../utils/noteMarkdown';
 import { MentionTextarea } from '../notes/MentionTextarea';
+
+function restoreTaskLinkMarkers(rawSaved: string, editedDisplay: string): string {
+  if (!rawSaved.includes('<!-- task:')) return editedDisplay;
+  const markerByCleanLine = new Map<string, string[]>();
+  for (const line of rawSaved.replace(/\r\n/g, '\n').split('\n')) {
+    const match = line.match(/(\s*<!--\s*task:[a-zA-Z0-9_-]+\s*-->)\s*$/);
+    if (!match) continue;
+    const clean = line.replace(/\s*<!--\s*task:[a-zA-Z0-9_-]+\s*-->\s*$/, '');
+    const list = markerByCleanLine.get(clean) ?? [];
+    list.push(match[1]);
+    markerByCleanLine.set(clean, list);
+  }
+  if (markerByCleanLine.size === 0) return editedDisplay;
+
+  return editedDisplay
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => {
+      const list = markerByCleanLine.get(line);
+      if (list && list.length > 0) {
+        const marker = list.shift();
+        return `${line}${marker}`;
+      }
+      return line;
+    })
+    .join('\n');
+}
 
 interface DailyNoteCardProps {
   date: string;
@@ -20,8 +48,11 @@ export function DailyNoteCard({
   onSaveNote,
 }: DailyNoteCardProps) {
   const { data, openNote } = usePlanner();
-  const [draft, setDraft] = useState<string>(savedNote?.content ?? '');
+  const [draft, setDraft] = useState<string>(() => stripTaskLinkMarkers(savedNote?.content ?? ''));
   const [saveState, setSaveState] = useState<SaveState>('idle');
+
+  const rawSavedRef = useRef<string>(savedNote?.content ?? '');
+  rawSavedRef.current = savedNote?.content ?? '';
 
   const pendingRef = useRef<{ date: string; content: string } | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -71,7 +102,7 @@ export function DailyNoteCard({
 
   useEffect(() => {
     currentDateRef.current = date;
-    setDraft(savedNote?.content ?? '');
+    setDraft(stripTaskLinkMarkers(savedNote?.content ?? ''));
     setSaveState('idle');
 
     return () => {
@@ -83,14 +114,15 @@ export function DailyNoteCard({
 
   useEffect(() => {
     if (!pendingRef.current) {
-      setDraft(savedNote?.content ?? '');
+      setDraft(stripTaskLinkMarkers(savedNote?.content ?? ''));
     }
   }, [savedNote?.content]);
 
   const handleChange = (nextContent: string) => {
     setDraft(nextContent);
     setSaveState('saving');
-    pendingRef.current = { date, content: nextContent };
+    const contentToSave = restoreTaskLinkMarkers(rawSavedRef.current, nextContent);
+    pendingRef.current = { date, content: contentToSave };
 
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);

@@ -1,5 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Calendar as CalendarIcon, Repeat, Trash2, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  Calendar as CalendarIcon,
+  Repeat,
+  StickyNote,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   usePlanner,
   type CreateTaskInput,
@@ -10,6 +19,7 @@ import {
   addDays,
   formatDuration,
   formatShortDate,
+  getNoteDisplayTitle,
   minutesToTime,
   timeToMinutes,
 } from '../../utils/date';
@@ -199,6 +209,11 @@ export function TaskEditModal({
         ? 'New task'
         : 'Edit task';
 
+  const sourceNote =
+    mode === 'edit' && task?.sourceNoteId
+      ? data.keepNotes.find((n) => n.id === task.sourceNoteId)
+      : undefined;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/35 backdrop-blur-[2px]"
@@ -226,6 +241,28 @@ export function TaskEditModal({
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+          {sourceNote && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-subtle/60 px-3 py-2">
+              <span className="flex items-center gap-1.5 min-w-0 text-xs text-ink-secondary">
+                <StickyNote className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={1.85} />
+                <span className="truncate">
+                  From <strong className="font-medium text-ink">{getNoteDisplayTitle(sourceNote)}</strong>
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  openNote(sourceNote.id);
+                }}
+                className="inline-flex items-center gap-1 shrink-0 text-xs font-medium text-accent hover:text-accent-hover transition-colors cursor-pointer"
+              >
+                <span>Open note</span>
+                <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
+              </button>
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <label htmlFor="task-title-input" className="block text-xs font-medium text-ink-secondary">
               Title

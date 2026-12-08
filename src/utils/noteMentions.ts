@@ -212,25 +212,24 @@ export function getBacklinksForNote(
   allTasks: Task[],
 ): { notes: KeepNote[]; tasks: Task[] } {
   const trimmedTitle = targetNote.title.trim();
-  if (!trimmedTitle) {
-    return { notes: [], tasks: [] };
-  }
 
-  const linkingNotes = allNotes.filter(
-    (other) =>
-      other.id !== targetNote.id &&
-      extractMentionedNotes(other.content, allNotes, other.id).some(
-        (mentioned) => mentioned.id === targetNote.id,
-      ),
-  );
+  const linkingNotes = trimmedTitle
+    ? allNotes.filter(
+        (other) =>
+          other.id !== targetNote.id &&
+          extractMentionedNotes(other.content, allNotes, other.id).some(
+            (mentioned) => mentioned.id === targetNote.id,
+          ),
+      )
+    : [];
 
-  const linkingTasks = allTasks.filter(
-    (task) =>
-      Boolean(task.notes) &&
-      extractMentionedNotes(task.notes ?? '', allNotes).some(
-        (mentioned) => mentioned.id === targetNote.id,
-      ),
-  );
+  const linkingTasks = allTasks.filter((task) => {
+    if (task.sourceNoteId === targetNote.id) return true;
+    if (!trimmedTitle || !task.notes) return false;
+    return extractMentionedNotes(task.notes, allNotes).some(
+      (mentioned) => mentioned.id === targetNote.id,
+    );
+  });
 
   return {
     notes: linkingNotes,

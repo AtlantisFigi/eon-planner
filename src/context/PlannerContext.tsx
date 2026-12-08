@@ -33,6 +33,11 @@ import {
   normalizeFolderPath,
   renameFolderPath,
 } from '../utils/noteFolders';
+import {
+  extractLinkedTaskItemsFromMarkdown,
+  syncTaskIntoMarkdown,
+  unlinkTaskFromMarkdown,
+} from '../utils/noteMarkdown';
 import { replaceMentionTitleInText } from '../utils/noteMentions';
 import { isCalendarEvent } from '../utils/recurrence';
 
@@ -40,10 +45,12 @@ export interface CreateTaskInput {
   title: string;
   date: string;
   notes?: string;
+  completed?: boolean;
   allDay?: boolean;
   startTime?: string;
   durationMinutes?: number;
   recurrence?: RecurrenceRule;
+  sourceNoteId?: string;
 }
 
 export type UpdateTaskPatch = Partial<
@@ -59,6 +66,7 @@ export type UpdateTaskPatch = Partial<
     | 'durationMinutes'
     | 'recurrence'
     | 'excludedDates'
+    | 'sourceNoteId'
   >
 >;
 
@@ -176,6 +184,9 @@ function cleanOptionalTaskFields(task: Task): Task {
         : {}),
       ...(task.recurrence.endDate ? { endDate: task.recurrence.endDate } : {}),
     };
+  }
+  if (task.sourceNoteId !== undefined && task.sourceNoteId.trim() !== '') {
+    cleaned.sourceNoteId = task.sourceNoteId.trim();
   }
 
   return cleaned;
@@ -423,6 +434,79 @@ export function PlannerProvider({
     });
   }, [updatePreferences]);
 
+  const commitTasksWithNoteSync = useCallback(
+    async (
+      nextTasks: Task[],
+      noteSync?: {
+        taskId: string;
+        mode: 'sync' | 'unlink';
+        checked?: boolean;
+        title?: string;
+      },
+    ) => {
+      if (!noteSync) {
+        await commitTasks(nextTasks);
+        return;
+      }
+
+      const now = new Date().toISOString();
+      let notesChanged = false;
+      let dailyNotesChanged = false;
+      const nextDailyNotes: Record<string, DailyNote> = { ...dataRef.current.dailyNotes };
+
+      const nextNotes = dataRef.current.keepNotes.map((note) => {
+        if (!note.content.includes(noteSync.taskId)) return note;
+        const updatedContent =
+          noteSync.mode === 'unlink'
+            ? unlinkTaskFromMarkdown(note.content, noteSync.taskId)
+            : syncTaskIntoMarkdown(note.content, noteSync.taskId, {
+                checked: noteSync.checked,
+                title: noteSync.title,
+              });
+        if (updatedContent === note.content) return note;
+
+        notesChanged = true;
+        const linkedDate = getLinkedDailyDate(note);
+        if (linkedDate) {
+          nextDailyNotes[linkedDate] = {
+            date: linkedDate,
+            content: updatedContent,
+            updatedAt: now,
+          };
+          dailyNotesChanged = true;
+        }
+        return {
+          ...note,
+          content: updatedContent,
+          updatedAt: now,
+        };
+      });
+
+      if (!notesChanged) {
+        await commitTasks(nextTasks);
+        return;
+      }
+
+      const nextData: PlannerData = {
+        ...dataRef.current,
+        tasks: nextTasks,
+        keepNotes: nextNotes,
+        ...(dailyNotesChanged ? { dailyNotes: nextDailyNotes } : {}),
+      };
+      dataRef.current = nextData;
+      setData(nextData);
+
+      const writes: Promise<void>[] = [
+        storage.saveTasks(nextTasks),
+        dailyNotesChanged
+          ? storage.saveKeepAndDailyNotes(nextNotes, nextDailyNotes)
+          : storage.saveKeepNotes(nextNotes),
+      ];
+      await Promise.all(writes);
+    },
+    [commitTasks, storage],
+  );
+
   const addTask = useCallback(
     async (input: CreateTaskInput): Promise<Task | null> => {
       const trimmedTitle = input.title.trim();
@@ -437,13 +521,14 @@ export function PlannerProvider({
         title: trimmedTitle,
         notes: input.notes?.trim() || undefined,
         date: input.date,
-        completed: false,
+        completed: Boolean(input.completed),
         order: nextOrder,
         allDay: input.allDay || undefined,
         startTime: input.allDay ? undefined : input.startTime || undefined,
         durationMinutes:
           !input.allDay && input.startTime ? (input.durationMinutes ?? 60) : undefined,
         recurrence: input.recurrence,
+        sourceNoteId: input.sourceNoteId,
         createdAt: now,
         updatedAt: now,
       });
@@ -459,9 +544,18 @@ export function PlannerProvider({
     async (id: string, patch: UpdateTaskPatch) => {
       const now = new Date().toISOString();
       const clearingRecurrence = 'recurrence' in patch && !patch.recurrence;
+      let syncedTitle: string | undefined;
+      let syncedChecked: boolean | undefined;
+
       const nextTasks = dataRef.current.tasks.map((task) => {
         if (task.id !== id) return task;
         const nextTitle = patch.title !== undefined ? patch.title.trim() || task.title : task.title;
+        if (patch.title !== undefined && nextTitle !== task.title) {
+          syncedTitle = nextTitle;
+        }
+        if (patch.completed !== undefined && patch.completed !== task.completed) {
+          syncedChecked = patch.completed;
+        }
         return cleanOptionalTaskFields({
           ...task,
           ...patch,
@@ -470,14 +564,26 @@ export function PlannerProvider({
           updatedAt: now,
         });
       });
-      await commitTasks(nextTasks);
+
+      if (syncedTitle !== undefined || syncedChecked !== undefined) {
+        await commitTasksWithNoteSync(nextTasks, {
+          taskId: id,
+          mode: 'sync',
+          title: syncedTitle,
+          checked: syncedChecked,
+        });
+      } else {
+        await commitTasks(nextTasks);
+      }
     },
-    [commitTasks],
+    [commitTasks, commitTasksWithNoteSync],
   );
 
   const toggleTaskCompleted = useCallback(
     async (id: string, occurrenceDate?: string) => {
       const now = new Date().toISOString();
+      let syncedChecked: boolean | undefined;
+
       const nextTasks = dataRef.current.tasks.map((task) => {
         if (task.id !== id) return task;
         if (task.recurrence && occurrenceDate) {
@@ -486,21 +592,30 @@ export function PlannerProvider({
           const nextCompletedDates = hasDate
             ? existing.filter((d) => d !== occurrenceDate)
             : [...existing, occurrenceDate].sort();
+          syncedChecked = !hasDate;
           return cleanOptionalTaskFields({
             ...task,
             completedDates: nextCompletedDates,
             updatedAt: now,
           });
         }
+        const nextCompleted = !task.completed;
+        syncedChecked = nextCompleted;
         return {
           ...task,
-          completed: !task.completed,
+          completed: nextCompleted,
           updatedAt: now,
         };
       });
-      await commitTasks(nextTasks);
+
+      await commitTasksWithNoteSync(
+        nextTasks,
+        syncedChecked !== undefined
+          ? { taskId: id, mode: 'sync', checked: syncedChecked }
+          : undefined,
+      );
     },
-    [commitTasks],
+    [commitTasksWithNoteSync],
   );
 
   const skipTaskOccurrence = useCallback(
@@ -548,9 +663,9 @@ export function PlannerProvider({
   const deleteTask = useCallback(
     async (id: string) => {
       const nextTasks = dataRef.current.tasks.filter((task) => task.id !== id);
-      await commitTasks(nextTasks);
+      await commitTasksWithNoteSync(nextTasks, { taskId: id, mode: 'unlink' });
     },
-    [commitTasks],
+    [commitTasksWithNoteSync],
   );
 
   const reorderTasks = useCallback(
@@ -916,6 +1031,62 @@ export function PlannerProvider({
             notes: updatedTaskNotes,
             updatedAt: now,
           };
+        });
+      }
+
+      if (patch.content !== undefined) {
+        const previousLinkedIds = new Set(
+          target ? extractLinkedTaskItemsFromMarkdown(target.content).map((item) => item.taskId) : [],
+        );
+        const currentLinkedItems = extractLinkedTaskItemsFromMarkdown(patch.content);
+        const currentLinkedById = new Map(currentLinkedItems.map((item) => [item.taskId, item]));
+        const todayKey = getTodayKey();
+
+        nextTasks = nextTasks.map((task) => {
+          const linkedItem = currentLinkedById.get(task.id);
+          if (linkedItem) {
+            const nextTitle = linkedItem.text || task.title;
+            const titleDiffers = nextTitle !== task.title;
+
+            if (task.recurrence) {
+              const targetOccDate = todayKey >= task.date ? todayKey : task.date;
+              const existingDates = task.completedDates ?? [];
+              const isCompletedForOcc = existingDates.includes(targetOccDate);
+              const completionDiffers = linkedItem.checked !== isCompletedForOcc;
+              if (!titleDiffers && !completionDiffers) return task;
+              tasksChanged = true;
+              const nextCompletedDates = linkedItem.checked
+                ? Array.from(new Set([...existingDates, targetOccDate])).sort()
+                : existingDates.filter((d) => d !== targetOccDate);
+              return cleanOptionalTaskFields({
+                ...task,
+                title: nextTitle,
+                completedDates: nextCompletedDates,
+                updatedAt: now,
+              });
+            }
+
+            const completionDiffers = linkedItem.checked !== task.completed;
+            if (!titleDiffers && !completionDiffers) return task;
+            tasksChanged = true;
+            return {
+              ...task,
+              title: nextTitle,
+              completed: linkedItem.checked,
+              updatedAt: now,
+            };
+          }
+
+          if (task.sourceNoteId === id && previousLinkedIds.has(task.id)) {
+            tasksChanged = true;
+            return cleanOptionalTaskFields({
+              ...task,
+              sourceNoteId: undefined,
+              updatedAt: now,
+            });
+          }
+
+          return task;
         });
       }
 

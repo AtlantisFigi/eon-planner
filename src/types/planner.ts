@@ -21,6 +21,7 @@ export interface Task {
   startTime?: string;
   durationMinutes?: number;
   recurrence?: RecurrenceRule;
+  sourceNoteId?: string;
   createdAt: string;
   updatedAt: string;
 }

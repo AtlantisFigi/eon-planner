@@ -138,21 +138,120 @@ function renderInlineMarkdown(
 
 type ListKind = 'task' | 'bullet' | 'ordered';
 
+const TASK_LINK_TRAILING_RE = /\s*<!--\s*task:([a-zA-Z0-9_-]+)\s*-->\s*$/;
+const TASK_LINK_GLOBAL_RE = /\s*<!--\s*task:[a-zA-Z0-9_-]+\s*-->/g;
+
+export interface LinkedMarkdownTaskItem {
+  taskId: string;
+  checked: boolean;
+  text: string;
+}
+
+export function stripTaskLinkMarkers(markdown: string): string {
+  if (!markdown) return '';
+  return markdown.replace(TASK_LINK_GLOBAL_RE, '');
+}
+
+export function cleanChecklistLineText(rawText: string): string {
+  return rawText
+    .replace(TASK_LINK_GLOBAL_RE, '')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\*\*([^\n*]+)\*\*/g, '$1')
+    .replace(/~~([^\n~]+)~~/g, '$1')
+    .replace(/(^|[^\w*])\*([^\s*\n][^\n]*?)\*(?=[^\w*]|$)/g, '$1$2')
+    .replace(/(^|[^\w])_([^\s_\n][^\n]*?)_(?=[^\w]|$)/g, '$1$2')
+    .trim();
+}
+
+export function extractLinkedTaskItemsFromMarkdown(markdown: string): LinkedMarkdownTaskItem[] {
+  if (!markdown || !markdown.includes('<!-- task:')) return [];
+  const items: LinkedMarkdownTaskItem[] = [];
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  for (const line of lines) {
+    const taskMatch = line.match(/^(\s*)[-*+]\s+\[( |x|X)\]\s*(.*)$/);
+    if (!taskMatch) continue;
+    const linkMatch = taskMatch[3].match(TASK_LINK_TRAILING_RE);
+    if (!linkMatch) continue;
+    const rawText = taskMatch[3].replace(TASK_LINK_TRAILING_RE, '');
+    items.push({
+      taskId: linkMatch[1],
+      checked: taskMatch[2].toLowerCase() === 'x',
+      text: cleanChecklistLineText(rawText),
+    });
+  }
+  return items;
+}
+
+export function syncTaskIntoMarkdown(
+  markdown: string,
+  taskId: string,
+  patch: { checked?: boolean; title?: string },
+): string {
+  if (!markdown || !markdown.includes(taskId)) return markdown;
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  let changed = false;
+
+  const nextLines = lines.map((line) => {
+    const taskMatch = line.match(/^(\s*[-*+]\s+\[)( |x|X)(\]\s*)(.*)$/);
+    if (!taskMatch) return line;
+    const linkMatch = taskMatch[4].match(TASK_LINK_TRAILING_RE);
+    if (!linkMatch || linkMatch[1] !== taskId) return line;
+
+    const nextCheck =
+      patch.checked !== undefined ? (patch.checked ? 'x' : ' ') : taskMatch[2];
+    const currentBody = taskMatch[4].replace(TASK_LINK_TRAILING_RE, '').trimEnd();
+    const nextBody =
+      patch.title !== undefined && patch.title.trim() !== ''
+        ? patch.title.trim()
+        : currentBody;
+    const nextLine = `${taskMatch[1]}${nextCheck}${taskMatch[3]}${nextBody} <!-- task:${taskId} -->`;
+    if (nextLine !== line) {
+      changed = true;
+    }
+    return nextLine;
+  });
+
+  return changed ? nextLines.join('\n') : markdown;
+}
+
+export function unlinkTaskFromMarkdown(markdown: string, taskId: string): string {
+  if (!markdown || !markdown.includes(taskId)) return markdown;
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  let changed = false;
+
+  const nextLines = lines.map((line) => {
+    const taskMatch = line.match(/^(\s*[-*+]\s+\[(?: |x|X)\]\s*)(.*)$/);
+    if (!taskMatch) return line;
+    const linkMatch = taskMatch[2].match(TASK_LINK_TRAILING_RE);
+    if (!linkMatch || linkMatch[1] !== taskId) return line;
+    changed = true;
+    const body = taskMatch[2].replace(TASK_LINK_TRAILING_RE, '').trimEnd();
+    return `${taskMatch[1]}${body}`;
+  });
+
+  return changed ? nextLines.join('\n') : markdown;
+}
+
 interface ParsedListLine {
   kind: ListKind;
   indent: number;
   checked?: boolean;
+  taskId?: string;
   text: string;
 }
 
 function parseListLine(line: string): ParsedListLine | null {
   const taskMatch = line.match(/^(\s*)[-*+]\s+\[( |x|X)\]\s*(.*)$/);
   if (taskMatch) {
+    const rawBody = taskMatch[3];
+    const linkMatch = rawBody.match(TASK_LINK_TRAILING_RE);
     return {
       kind: 'task',
       indent: taskMatch[1].replace(/\t/g, '  ').length,
       checked: taskMatch[2].toLowerCase() === 'x',
-      text: taskMatch[3],
+      taskId: linkMatch?.[1],
+      text: linkMatch ? rawBody.replace(TASK_LINK_TRAILING_RE, '').trimEnd() : rawBody,
     };
   }
 
@@ -227,8 +326,9 @@ function parseListBlock(
 
     const contentHtml = `<p>${renderInlineMarkdown(parsed.text, allNotes, excludeNoteId)}</p>`;
     if (baseKind === 'task') {
+      const taskIdAttr = parsed.taskId ? ` data-task-id="${escapeAttr(parsed.taskId)}"` : '';
       itemsHtml.push(
-        `<li data-type="taskItem" data-checked="${parsed.checked ? 'true' : 'false'}">${contentHtml}</li>`,
+        `<li data-type="taskItem" data-checked="${parsed.checked ? 'true' : 'false'}"${taskIdAttr}>${contentHtml}</li>`,
       );
     } else {
       itemsHtml.push(`<li>${contentHtml}</li>`);
@@ -472,8 +572,10 @@ function serializeListElement(listEl: HTMLElement, depth: number): string {
       contentParts.push(serializeInlineNodes(li.childNodes));
     }
 
+    const taskId = isTaskList ? li.getAttribute('data-task-id')?.trim() || '' : '';
     const firstLine = contentParts.join('\n').trimEnd();
-    lines.push(`${indent}${prefix}${firstLine}`);
+    const marker = taskId ? ` <!-- task:${taskId} -->` : '';
+    lines.push(`${indent}${prefix}${firstLine}${marker}`);
     for (const nested of nestedLists) {
       lines.push(nested);
     }
@@ -564,7 +666,7 @@ export function looksLikeMarkdown(text: string): boolean {
 export function stripMarkdown(markdown: string): string {
   if (!markdown) return '';
 
-  return markdown
+  return stripTaskLinkMarkers(markdown)
     .replace(/\r\n/g, '\n')
     .replace(/^\s*```[^\n]*$/gm, '')
     .replace(/^\s*[-*+]\s+\[(x|X)\]\s*/gm, '☑ ')

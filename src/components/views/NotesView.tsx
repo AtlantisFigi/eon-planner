@@ -350,6 +350,7 @@ function NoteEditor({
         <RichNoteEditor
           ref={editorHandleRef}
           noteId={note.id}
+          dailyNoteDate={linkedDailyDate}
           value={content}
           onChange={handleContentChange}
           onBlur={flushPending}

@@ -16,7 +16,8 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
-import { PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion';
@@ -59,7 +60,7 @@ import { TaskEditModal } from '../today/TaskEditModal';
 import { EditorPopupMenu, type PopupMenuItem } from './EditorPopupMenu';
 import { LinkedTaskItemNodeView, NoteTaskLinkContext } from './LinkedTaskItemNodeView';
 import { TableControls } from './TableControls';
-import { handleTableEnterKey } from './tableUtils';
+import { exitTableBelow, handleTableEnterKey, handleTableTabKey } from './tableUtils';
 import { TaskItemPopover } from './TaskItemPopover';
 
 export interface RichNoteEditorHandle {
@@ -208,6 +209,35 @@ interface BubbleState {
 }
 
 const SLASH_PLUGIN_KEY = new PluginKey('slashCommand');
+const ACTIVE_TABLE_CELL_PLUGIN_KEY = new PluginKey('activeTableCell');
+
+const ActiveTableCellExt = Extension.create({
+  name: 'activeTableCell',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: ACTIVE_TABLE_CELL_PLUGIN_KEY,
+        props: {
+          decorations(state) {
+            const { $from } = state.selection;
+            for (let depth = $from.depth; depth >= 1; depth -= 1) {
+              const node = $from.node(depth);
+              if (node.type.name === 'tableCell' || node.type.name === 'tableHeader') {
+                const start = $from.before(depth);
+                return DecorationSet.create(state.doc, [
+                  Decoration.node(start, start + node.nodeSize, {
+                    class: 'active-table-cell',
+                  }),
+                ]);
+              }
+            }
+            return DecorationSet.empty;
+          },
+        },
+      }),
+    ];
+  },
+});
 
 const SLASH_COMMANDS: SlashCommandItem[] = [
   {
@@ -642,6 +672,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
         TableRow,
         AlignedTableHeader,
         AlignedTableCell,
+        ActiveTableCellExt,
         TaskList,
         LinkedTaskItem.configure({
           nested: true,
@@ -710,6 +741,10 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
 
           if (event.key === 'Enter' && !mentionStateRef.current && !slashStateRef.current) {
             if (currentEditor.isActive('table')) {
+              if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
+                event.preventDefault();
+                return exitTableBelow(currentEditor);
+              }
               if (event.shiftKey) {
                 event.preventDefault();
                 return currentEditor.commands.setHardBreak();
@@ -722,6 +757,12 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
           }
 
           if (event.key === 'Tab') {
+            if (currentEditor.isActive('table') && !mentionStateRef.current && !slashStateRef.current) {
+              if (handleTableTabKey(currentEditor, event.shiftKey)) {
+                event.preventDefault();
+                return true;
+              }
+            }
             if (currentEditor.isActive('taskItem')) {
               event.preventDefault();
               return event.shiftKey

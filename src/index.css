@@ -284,7 +284,7 @@
 }
 
 .note-prose .ProseMirror .tableWrapper {
-  margin: 1.15rem 1.45rem 1.5rem 0.5rem;
+  margin: 1.15rem 1.75rem 1.75rem 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   border: 1px solid var(--border-hairline);
@@ -316,6 +316,7 @@
   text-align: left;
   position: relative;
   box-sizing: border-box;
+  transition: background-color 120ms ease;
 }
 
 .note-prose .ProseMirror th:last-child,
@@ -330,8 +331,22 @@
 
 .note-prose .ProseMirror th {
   background-color: var(--bg-surface-subtle);
+  border-bottom: 1.5px solid var(--border-strong);
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.note-prose .ProseMirror tbody tr:hover td {
+  background-color: color-mix(in srgb, var(--bg-surface-subtle) 55%, transparent);
+}
+
+.note-prose .ProseMirror th.active-table-cell::after,
+.note-prose .ProseMirror td.active-table-cell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .note-prose .ProseMirror th p,

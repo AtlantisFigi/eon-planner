@@ -114,10 +114,10 @@ export function TableActionsPopover({ editor, anchorRect, onClose }: TableAction
               onClick={() => handleAlign(opt.value)}
               title={`Align ${opt.label.toLowerCase()}`}
               aria-pressed={activeAlign === opt.value}
-              className={`inline-flex h-7 items-center justify-center rounded-md transition-colors cursor-pointer ${
+              className={`inline-flex h-7 items-center justify-center rounded-md border transition-colors cursor-pointer ${
                 activeAlign === opt.value
-                  ? 'bg-surface text-accent shadow-2xs'
-                  : 'text-ink-secondary hover:text-ink'
+                  ? 'bg-accent-soft text-accent border-accent/30 shadow-2xs'
+                  : 'border-transparent text-ink-secondary hover:text-ink'
               }`}
             >
               {opt.icon}

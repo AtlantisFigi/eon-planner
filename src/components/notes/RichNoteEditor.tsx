@@ -43,6 +43,7 @@ import {
   List,
   ListOrdered,
   Minus,
+  MoreHorizontal,
   Plus,
   Quote,
   StickyNote,
@@ -416,6 +417,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     const toolbarRef = useRef<HTMLDivElement | null>(null);
     const taskToolbarButtonRef = useRef<HTMLButtonElement | null>(null);
     const tableToolbarButtonRef = useRef<HTMLButtonElement | null>(null);
+    const tableMoreButtonRef = useRef<HTMLButtonElement | null>(null);
 
     const [toolbarScrollFade, setToolbarScrollFade] = useState({ left: false, right: false });
     const [tablePickerAnchor, setTablePickerAnchor] = useState<DOMRect | null>(null);
@@ -1371,59 +1373,6 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                 </ToolbarButton>
               </>
             )}
-
-            {isInTable && activeTableLoc && (
-              <>
-                <span className="mx-1 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
-                <ToolbarButton
-                  active={false}
-                  label="Insert row below"
-                  onClick={() => editor.chain().focus().addRowAfter().run()}
-                >
-                  <BetweenHorizontalEnd className="h-3.5 w-3.5" strokeWidth={1.9} />
-                </ToolbarButton>
-                <ToolbarButton
-                  active={false}
-                  label="Insert column right"
-                  onClick={() => editor.chain().focus().addColumnAfter().run()}
-                >
-                  <BetweenVerticalEnd className="h-3.5 w-3.5" strokeWidth={1.9} />
-                </ToolbarButton>
-                <ToolbarButton
-                  active={Boolean(activeTableAlign)}
-                  label={
-                    activeTableAlign
-                      ? `Column alignment: ${activeTableAlign} (click to cycle)`
-                      : 'Align column (click to cycle)'
-                  }
-                  onClick={cycleActiveColumnAlign}
-                >
-                  {activeTableAlign === 'center' ? (
-                    <AlignCenter className="h-3.5 w-3.5" strokeWidth={1.9} />
-                  ) : activeTableAlign === 'right' ? (
-                    <AlignRight className="h-3.5 w-3.5" strokeWidth={1.9} />
-                  ) : (
-                    <AlignLeft className="h-3.5 w-3.5" strokeWidth={1.9} />
-                  )}
-                </ToolbarButton>
-                <button
-                  type="button"
-                  disabled={activeTableLoc.isHeaderRow || activeTableLoc.rowCount <= 1}
-                  onClick={() => editor.chain().focus().deleteRow().run()}
-                  aria-label="Delete row"
-                  title={
-                    activeTableLoc.isHeaderRow ? 'Header row cannot be deleted' : 'Delete row'
-                  }
-                  className={`inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                    activeTableLoc.isHeaderRow || activeTableLoc.rowCount <= 1
-                      ? 'opacity-35 cursor-not-allowed text-ink-muted'
-                      : 'text-ink-secondary hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer'
-                  }`}
-                >
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.9} />
-                </button>
-              </>
-            )}
             </div>
 
             {toolbarScrollFade.left && (
@@ -1438,6 +1387,106 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                 className="pointer-events-none absolute right-0 top-0 bottom-2 w-8 bg-gradient-to-l from-canvas to-transparent"
               />
             )}
+          </div>
+        )}
+
+        {editor && isInTable && activeTableLoc && (
+          <div
+            role="toolbar"
+            aria-label="Table controls"
+            onMouseDown={(e) => e.preventDefault()}
+            className="flex flex-wrap items-center gap-1 rounded-xl border border-hairline bg-surface-subtle/75 px-2 py-1 text-xs"
+          >
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().addRowAfter().run()}
+              aria-label="Insert row below"
+              title="Insert row below"
+              className="inline-flex h-8 sm:h-7 items-center gap-1.5 rounded-lg px-2 text-ink-secondary hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+            >
+              <BetweenHorizontalEnd className="h-3.5 w-3.5" strokeWidth={1.9} />
+              <span>+ Row</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().addColumnAfter().run()}
+              aria-label="Insert column right"
+              title="Insert column right"
+              className="inline-flex h-8 sm:h-7 items-center gap-1.5 rounded-lg px-2 text-ink-secondary hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+            >
+              <BetweenVerticalEnd className="h-3.5 w-3.5" strokeWidth={1.9} />
+              <span>+ Col</span>
+            </button>
+
+            <span className="mx-0.5 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={cycleActiveColumnAlign}
+              aria-label={
+                activeTableAlign
+                  ? `Column alignment: ${activeTableAlign} (click to cycle)`
+                  : 'Align column (click to cycle)'
+              }
+              title={
+                activeTableAlign
+                  ? `Column alignment: ${activeTableAlign} (click to cycle)`
+                  : 'Align column (click to cycle)'
+              }
+              className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                activeTableAlign
+                  ? 'bg-accent-soft text-accent border-accent/30'
+                  : 'border-transparent text-ink-secondary hover:text-ink hover:bg-surface'
+              }`}
+            >
+              {activeTableAlign === 'center' ? (
+                <AlignCenter className="h-3.5 w-3.5" strokeWidth={1.9} />
+              ) : activeTableAlign === 'right' ? (
+                <AlignRight className="h-3.5 w-3.5" strokeWidth={1.9} />
+              ) : (
+                <AlignLeft className="h-3.5 w-3.5" strokeWidth={1.9} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={activeTableLoc.isHeaderRow || activeTableLoc.rowCount <= 1}
+              onClick={() => editor.chain().focus().deleteRow().run()}
+              aria-label="Delete row"
+              title={activeTableLoc.isHeaderRow ? 'Header row cannot be deleted' : 'Delete row'}
+              className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg transition-colors ${
+                activeTableLoc.isHeaderRow || activeTableLoc.rowCount <= 1
+                  ? 'opacity-35 cursor-not-allowed text-ink-muted'
+                  : 'text-ink-secondary hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer'
+              }`}
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.9} />
+            </button>
+
+            <div className="flex-1" />
+
+            <button
+              ref={tableMoreButtonRef}
+              type="button"
+              data-table-trigger
+              onClick={() => {
+                const rect = tableMoreButtonRef.current?.getBoundingClientRect();
+                if (!rect) return;
+                setTableActionsAnchor((prev) => (prev ? null : rect));
+              }}
+              aria-label="More table options"
+              aria-pressed={Boolean(tableActionsAnchor)}
+              title="More table options"
+              className={`inline-flex h-8 sm:h-7 items-center gap-1 rounded-lg px-2 transition-colors cursor-pointer ${
+                tableActionsAnchor
+                  ? 'bg-accent-soft text-accent'
+                  : 'text-ink-secondary hover:text-ink hover:bg-surface'
+              }`}
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.9} />
+              <span className="hidden sm:inline">Table</span>
+            </button>
           </div>
         )}
 

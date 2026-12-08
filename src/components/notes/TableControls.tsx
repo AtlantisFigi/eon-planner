@@ -57,6 +57,7 @@ interface TableGeometry {
   wrapperTop: number;
   wrapperWidth: number;
   wrapperHeight: number;
+  tableHeight: number;
   colLeft: number;
   colWidth: number;
   colCenterX: number;
@@ -92,6 +93,8 @@ function measureGeometry(
 ): TableGeometry {
   const cRect = containerEl.getBoundingClientRect();
   const wRect = wrapperEl.getBoundingClientRect();
+  const tableEl = wrapperEl.tagName === 'TABLE' ? wrapperEl : wrapperEl.querySelector('table');
+  const tRect = tableEl ? tableEl.getBoundingClientRect() : wRect;
   const cellRect = cellEl.getBoundingClientRect();
   const rowEl = cellEl.closest('tr');
   const rRect = rowEl ? rowEl.getBoundingClientRect() : cellRect;
@@ -119,6 +122,7 @@ function measureGeometry(
     wrapperTop,
     wrapperWidth: wRect.width,
     wrapperHeight: wRect.height,
+    tableHeight: Math.min(wRect.height, tRect.height),
     colLeft: clippedColLeft,
     colWidth,
     colCenterX,
@@ -407,42 +411,40 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
       let latestTargetIndex = fromIndex;
 
       const computeRowDrop = (clientY: number) => {
-        // Only body rows (index 1..rowRects.length-1) can be reordered
-        let targetIdx = fromIndex;
-        let indicatorY = rowRects[fromIndex] ? rowRects[fromIndex].top - cRect.top : 0;
-
+        // Only body rows (index 1..rowRects.length-1) can be reordered.
+        // When inserting before row `r` with `r > fromIndex`, removing `fromIndex`
+        // shifts indices down by 1, so the final destination index is `r - 1`.
         for (let r = 1; r < rowRects.length; r += 1) {
           const rect = rowRects[r];
           const midY = rect.top + rect.height / 2;
           if (clientY < midY) {
-            targetIdx = r;
-            indicatorY = rect.top - cRect.top;
+            const targetIdx = r > fromIndex ? r - 1 : r;
+            const indicatorY = rect.top - cRect.top;
             return { targetIdx, indicatorY };
           }
         }
         const lastRect = rowRects[rowRects.length - 1];
-        targetIdx = rowRects.length - 1;
-        indicatorY = lastRect ? lastRect.bottom - cRect.top : 0;
-        return { targetIdx, indicatorY };
+        return {
+          targetIdx: rowRects.length - 1,
+          indicatorY: lastRect ? lastRect.bottom - cRect.top : 0,
+        };
       };
 
       const computeColDrop = (clientX: number) => {
-        let targetIdx = fromIndex;
-        let indicatorX = colRects[fromIndex] ? colRects[fromIndex].left - cRect.left : 0;
-
         for (let c = 0; c < colRects.length; c += 1) {
           const rect = colRects[c];
           const midX = rect.left + rect.width / 2;
           if (clientX < midX) {
-            targetIdx = c;
-            indicatorX = rect.left - cRect.left;
+            const targetIdx = c > fromIndex ? c - 1 : c;
+            const indicatorX = rect.left - cRect.left;
             return { targetIdx, indicatorX };
           }
         }
         const lastRect = colRects[colRects.length - 1];
-        targetIdx = colRects.length - 1;
-        indicatorX = lastRect ? lastRect.right - cRect.left : 0;
-        return { targetIdx, indicatorX };
+        return {
+          targetIdx: colRects.length - 1,
+          indicatorX: lastRect ? lastRect.right - cRect.left : 0,
+        };
       };
 
       const handlePointerMove = (moveEvent: PointerEvent) => {
@@ -587,7 +589,7 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
             top: geometry.wrapperTop,
             left: geometry.colLeft,
             width: geometry.colWidth,
-            height: geometry.wrapperHeight,
+            height: geometry.tableHeight,
           }}
           className="pointer-events-none z-10 rounded-[2px] bg-accent/10 ring-1 ring-inset ring-accent/35 transition-all duration-100"
         />
@@ -704,7 +706,7 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
           position: 'absolute',
           top: geometry.wrapperTop,
           left: geometry.wrapperLeft + geometry.wrapperWidth,
-          height: geometry.wrapperHeight,
+          height: geometry.tableHeight,
           width: 24,
         }}
         className="z-10 pl-1 flex items-stretch"
@@ -800,10 +802,10 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
                       onClick={() => handleAlign(opt.value)}
                       title={`Align ${opt.label.toLowerCase()}`}
                       aria-pressed={activeAlign === opt.value}
-                      className={`inline-flex h-6 items-center justify-center rounded-md transition-colors cursor-pointer ${
+                      className={`inline-flex h-6 items-center justify-center rounded-md border transition-colors cursor-pointer ${
                         activeAlign === opt.value
-                          ? 'bg-surface text-accent shadow-2xs'
-                          : 'text-ink-secondary hover:text-ink'
+                          ? 'bg-accent-soft text-accent border-accent/30 shadow-2xs'
+                          : 'border-transparent text-ink-secondary hover:text-ink'
                       }`}
                     >
                       {opt.icon}
@@ -839,7 +841,9 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
                 label="Duplicate row"
                 disabled={loc.isHeaderRow}
                 disabledTitle="Header row cannot be duplicated"
-                onClick={() => runOnTargetCell((fresh) => duplicateTableRow(editor, fresh))}
+                onClick={() =>
+                  runOnTargetCell((fresh) => duplicateTableRow(editor, fresh), { keepOpen: true })
+                }
               />
               <MenuItem
                 icon={<ArrowUp className="h-3.5 w-3.5" />}

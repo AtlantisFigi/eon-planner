@@ -276,6 +276,226 @@ function parseListLine(line: string): ParsedListLine | null {
   return null;
 }
 
+export type TableAlignment = 'left' | 'center' | 'right' | null;
+
+function hasUnescapedPipe(line: string): boolean {
+  let inCode = false;
+  let tickCount = 0;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '\\' && !inCode) {
+      i += 1;
+      continue;
+    }
+    if (ch === '`') {
+      let run = 1;
+      while (i + run < line.length && line[i + run] === '`') run += 1;
+      if (!inCode) {
+        inCode = true;
+        tickCount = run;
+      } else if (run === tickCount) {
+        inCode = false;
+        tickCount = 0;
+      }
+      i += run - 1;
+      continue;
+    }
+    if (ch === '|' && !inCode) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function splitTableRow(line: string): string[] {
+  let trimmed = line.trim();
+  if (trimmed.startsWith('|')) {
+    trimmed = trimmed.slice(1);
+  }
+  if (trimmed.endsWith('|')) {
+    // Only strip trailing pipe if not escaped by an odd number of backslashes
+    let backslashes = 0;
+    for (let k = trimmed.length - 2; k >= 0 && trimmed[k] === '\\'; k -= 1) {
+      backslashes += 1;
+    }
+    if (backslashes % 2 === 0) {
+      trimmed = trimmed.slice(0, -1);
+    }
+  }
+
+  const cells: string[] = [];
+  let current = '';
+  let inCode = false;
+  let tickCount = 0;
+
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === '\\' && trimmed[i + 1] === '|') {
+      current += '|';
+      i += 1;
+      continue;
+    }
+    if (ch === '`') {
+      let run = 1;
+      while (i + run < trimmed.length && trimmed[i + run] === '`') run += 1;
+      if (!inCode) {
+        inCode = true;
+        tickCount = run;
+      } else if (run === tickCount) {
+        inCode = false;
+        tickCount = 0;
+      }
+      current += trimmed.slice(i, i + run);
+      i += run - 1;
+      continue;
+    }
+    if (ch === '|' && !inCode) {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function parseTableSeparatorRow(line: string): TableAlignment[] | null {
+  if (!line.includes('-') || !line.includes('|')) return null;
+  const trimmed = line.trim();
+  if (!/^\|?[\s:|-]+\|?$/.test(trimmed)) return null;
+
+  const cells = splitTableRow(trimmed);
+  if (cells.length === 0) return null;
+
+  const alignments: TableAlignment[] = [];
+  for (const cell of cells) {
+    if (!/^:?-{1,}:?$/.test(cell)) {
+      return null;
+    }
+    const startsColon = cell.startsWith(':');
+    const endsColon = cell.endsWith(':');
+    if (startsColon && endsColon) {
+      alignments.push('center');
+    } else if (endsColon) {
+      alignments.push('right');
+    } else if (startsColon) {
+      alignments.push('left');
+    } else {
+      alignments.push(null);
+    }
+  }
+
+  return alignments;
+}
+
+function isTableStart(lines: string[], index: number): boolean {
+  if (index + 1 >= lines.length) return false;
+  const headerLine = lines[index];
+  const sepLine = lines[index + 1];
+  if (!headerLine || !sepLine) return false;
+  if (!hasUnescapedPipe(headerLine)) return false;
+  const alignments = parseTableSeparatorRow(sepLine);
+  if (!alignments) return false;
+  const headerCells = splitTableRow(headerLine);
+  return headerCells.length > 0 && headerCells.length === alignments.length;
+}
+
+function splitCellByBr(rawCell: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let inCode = false;
+  let tickCount = 0;
+
+  for (let i = 0; i < rawCell.length; i += 1) {
+    const ch = rawCell[i];
+    if (ch === '`') {
+      let run = 1;
+      while (i + run < rawCell.length && rawCell[i + run] === '`') run += 1;
+      if (!inCode) {
+        inCode = true;
+        tickCount = run;
+      } else if (run === tickCount) {
+        inCode = false;
+        tickCount = 0;
+      }
+      current += rawCell.slice(i, i + run);
+      i += run - 1;
+      continue;
+    }
+    if (!inCode && ch === '<') {
+      const brMatch = rawCell.slice(i).match(/^<br\s*\/?>/i);
+      if (brMatch) {
+        parts.push(current.trim());
+        current = '';
+        i += brMatch[0].length - 1;
+        continue;
+      }
+    }
+    current += ch;
+  }
+  parts.push(current.trim());
+  return parts;
+}
+
+function renderTableCellHtml(
+  rawCell: string,
+  allNotes: KeepNote[],
+  excludeNoteId?: string,
+): string {
+  const segments = splitCellByBr(rawCell);
+  const rendered = segments
+    .map((seg) => renderInlineMarkdown(seg, allNotes, excludeNoteId))
+    .join('<br>');
+  return `<p>${rendered}</p>`;
+}
+
+function parseTableBlock(
+  lines: string[],
+  startIndex: number,
+  allNotes: KeepNote[],
+  excludeNoteId?: string,
+): { html: string; nextIndex: number } {
+  const headerCells = splitTableRow(lines[startIndex]);
+  const alignments = parseTableSeparatorRow(lines[startIndex + 1])!;
+  const colCount = alignments.length;
+
+  const alignAttr = (align: TableAlignment): string =>
+    align ? ` data-align="${align}" style="text-align: ${align}"` : '';
+
+  const headerHtml = headerCells
+    .slice(0, colCount)
+    .map(
+      (cell, idx) =>
+        `<th${alignAttr(alignments[idx])}>${renderTableCellHtml(cell, allNotes, excludeNoteId)}</th>`,
+    )
+    .join('');
+
+  const bodyRowsHtml: string[] = [];
+  let i = startIndex + 2;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.trim() === '') break;
+    if (isBlockStarter(line)) break;
+    if (!hasUnescapedPipe(line)) break;
+
+    const rawCells = splitTableRow(line);
+    const cellsHtml: string[] = [];
+    for (let col = 0; col < colCount; col += 1) {
+      const cellText = rawCells[col] ?? '';
+      cellsHtml.push(
+        `<td${alignAttr(alignments[col])}>${renderTableCellHtml(cellText, allNotes, excludeNoteId)}</td>`,
+      );
+    }
+    bodyRowsHtml.push(`<tr>${cellsHtml.join('')}</tr>`);
+    i += 1;
+  }
+
+  const html = `<table><tbody><tr>${headerHtml}</tr>${bodyRowsHtml.join('')}</tbody></table>`;
+  return { html, nextIndex: i };
+}
+
 function isBlockStarter(line: string): boolean {
   if (/^\s*```/.test(line)) return true;
   if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) return true;
@@ -441,9 +661,22 @@ export function markdownToEditorHtml(
       continue;
     }
 
+    // GFM Table
+    if (isTableStart(lines, i)) {
+      const parsedTable = parseTableBlock(lines, i, allNotes, excludeNoteId);
+      blocks.push(parsedTable.html);
+      i = parsedTable.nextIndex;
+      continue;
+    }
+
     // Paragraph (consecutive non-blank, non-block-starter lines joined by <br>)
     const paraLines: string[] = [];
-    while (i < lines.length && lines[i].trim() !== '' && !isBlockStarter(lines[i])) {
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !isBlockStarter(lines[i]) &&
+      !isTableStart(lines, i)
+    ) {
       paraLines.push(lines[i]);
       i += 1;
     }
@@ -584,8 +817,131 @@ function serializeListElement(listEl: HTMLElement, depth: number): string {
   return lines.join('\n');
 }
 
+function normalizeTableAlignment(raw: string | null | undefined): TableAlignment {
+  if (!raw) return null;
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'left' || lower === 'center' || lower === 'right') {
+    return lower;
+  }
+  return null;
+}
+
+function getCellAlignment(cellEl: HTMLElement): TableAlignment {
+  return (
+    normalizeTableAlignment(cellEl.getAttribute('data-align')) ??
+    normalizeTableAlignment(cellEl.getAttribute('align')) ??
+    normalizeTableAlignment(cellEl.style?.textAlign)
+  );
+}
+
+function escapeTableCellMarkdown(text: string): string {
+  // Normalize newlines to <br> for GFM cell compatibility and escape literal pipes
+  return text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((part) => part.trim())
+    .join('<br>')
+    .replace(/(^|[^\\])\|/g, '$1\\|')
+    .trim();
+}
+
+function serializeTableCell(cellEl: HTMLElement): string {
+  const parts: string[] = [];
+  const children = Array.from(cellEl.children) as HTMLElement[];
+
+  if (children.length === 0) {
+    parts.push(serializeInlineNodes(cellEl.childNodes));
+  } else {
+    for (const child of children) {
+      const tag = child.tagName.toLowerCase();
+      if (tag === 'p' || tag === 'div' || tag === 'h1' || tag === 'h2' || tag === 'h3') {
+        parts.push(serializeInlineNodes(child.childNodes));
+      } else if (tag === 'ul' || tag === 'ol') {
+        parts.push(serializeListElement(child, 0));
+      } else {
+        parts.push(serializeInlineNodes(child.childNodes));
+      }
+    }
+  }
+
+  return escapeTableCellMarkdown(parts.join('\n'));
+}
+
+function serializeTableElement(tableEl: HTMLElement): string {
+  const rowEls = Array.from(tableEl.querySelectorAll('tr'));
+  if (rowEls.length === 0) return '';
+
+  const matrix: string[][] = [];
+  const alignments: TableAlignment[] = [];
+  let colCount = 0;
+
+  for (const rowEl of rowEls) {
+    const cellEls = Array.from(rowEl.children).filter(
+      (child): child is HTMLElement => {
+        const t = child.tagName.toLowerCase();
+        return t === 'th' || t === 'td';
+      },
+    );
+    if (cellEls.length === 0) continue;
+
+    colCount = Math.max(colCount, cellEls.length);
+    const rowCells: string[] = [];
+    cellEls.forEach((cellEl, colIdx) => {
+      rowCells.push(serializeTableCell(cellEl));
+      if (!alignments[colIdx]) {
+        const align = getCellAlignment(cellEl);
+        if (align) alignments[colIdx] = align;
+      }
+    });
+    matrix.push(rowCells);
+  }
+
+  if (matrix.length === 0 || colCount === 0) return '';
+
+  const padRow = (cells: string[]): string[] => {
+    const padded = [...cells];
+    while (padded.length < colCount) padded.push('');
+    return padded.slice(0, colCount);
+  };
+
+  const formatRow = (cells: string[]): string => `| ${padRow(cells).join(' | ')} |`;
+
+  const sepCells: string[] = [];
+  for (let c = 0; c < colCount; c += 1) {
+    const align = alignments[c] ?? null;
+    if (align === 'center') sepCells.push(':---:');
+    else if (align === 'right') sepCells.push('---:');
+    else if (align === 'left') sepCells.push(':---');
+    else sepCells.push('---');
+  }
+
+  const mdLines: string[] = [
+    formatRow(matrix[0]),
+    `| ${sepCells.join(' | ')} |`,
+  ];
+
+  for (let r = 1; r < matrix.length; r += 1) {
+    mdLines.push(formatRow(matrix[r]));
+  }
+
+  return mdLines.join('\n');
+}
+
 function serializeBlockElement(el: HTMLElement): string | null {
   const tag = el.tagName.toLowerCase();
+
+  if (tag === 'table') {
+    return serializeTableElement(el);
+  }
+
+  if (tag === 'div') {
+    const nestedTable = el.querySelector(':scope > table') as HTMLElement | null;
+    if (nestedTable) {
+      return serializeTableElement(nestedTable);
+    }
+    const innerBlocks = serializeContainerBlocks(el);
+    return innerBlocks.length > 0 ? innerBlocks.join('\n\n') : null;
+  }
 
   if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
     const level = Number(tag[1]);
@@ -650,6 +1006,10 @@ export function editorHtmlToMarkdown(html: string): string {
 
 export function looksLikeMarkdown(text: string): boolean {
   if (!text || !text.trim()) return false;
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  for (let i = 0; i < lines.length - 1; i += 1) {
+    if (isTableStart(lines, i)) return true;
+  }
   return (
     /^\s*#{1,6}\s+\S/m.test(text) ||
     /^\s*```/m.test(text) ||
@@ -666,8 +1026,22 @@ export function looksLikeMarkdown(text: string): boolean {
 export function stripMarkdown(markdown: string): string {
   if (!markdown) return '';
 
-  return stripTaskLinkMarkers(markdown)
-    .replace(/\r\n/g, '\n')
+  const normalized = stripTaskLinkMarkers(markdown).replace(/\r\n/g, '\n');
+  const cleanedTableLines = normalized
+    .split('\n')
+    .filter((line) => parseTableSeparatorRow(line) === null)
+    .map((line) => {
+      if (hasUnescapedPipe(line) && /^\s*\|.*\|\s*$/.test(line)) {
+        return splitTableRow(line)
+          .map((cell) => cell.replace(/<br\s*\/?>/gi, ' ').trim())
+          .filter(Boolean)
+          .join(' · ');
+      }
+      return line;
+    })
+    .join('\n');
+
+  return cleanedTableLines
     .replace(/^\s*```[^\n]*$/gm, '')
     .replace(/^\s*[-*+]\s+\[(x|X)\]\s*/gm, '☑ ')
     .replace(/^\s*[-*+]\s+\[ \]\s*/gm, '☐ ')

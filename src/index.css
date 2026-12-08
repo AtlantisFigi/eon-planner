@@ -282,3 +282,72 @@
 .note-prose .ProseMirror .note-mention:hover {
   background-color: color-mix(in srgb, var(--accent) 22%, transparent);
 }
+
+.note-prose .ProseMirror .tableWrapper {
+  margin: 1.15rem 1.45rem 1.5rem 0.5rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.75rem;
+  background-color: var(--bg-surface);
+  transition: border-color 150ms ease;
+}
+
+.note-prose .ProseMirror .tableWrapper:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-hairline));
+}
+
+.note-prose .ProseMirror table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  table-layout: auto;
+}
+
+.note-prose .ProseMirror th,
+.note-prose .ProseMirror td {
+  min-width: 7.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border-hairline);
+  border-right: 1px solid var(--border-hairline);
+  vertical-align: top;
+  text-align: left;
+  position: relative;
+  box-sizing: border-box;
+}
+
+.note-prose .ProseMirror th:last-child,
+.note-prose .ProseMirror td:last-child {
+  border-right: none;
+}
+
+.note-prose .ProseMirror tr:last-child > th,
+.note-prose .ProseMirror tr:last-child > td {
+  border-bottom: none;
+}
+
+.note-prose .ProseMirror th {
+  background-color: var(--bg-surface-subtle);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.note-prose .ProseMirror th p,
+.note-prose .ProseMirror td p {
+  margin: 0;
+}
+
+.note-prose .ProseMirror th p + p,
+.note-prose .ProseMirror td p + p {
+  margin-top: 0.25rem;
+}
+
+.note-prose .ProseMirror .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+}

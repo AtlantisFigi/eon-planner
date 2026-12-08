@@ -162,7 +162,7 @@ export function convertWikilinksToMentions(markdown: string): {
       return full;
     }
 
-    const beforeAlias = inner.split('|')[0] ?? '';
+    const beforeAlias = inner.split(/\\?\|/)[0] ?? '';
     const beforeHeading = beforeAlias.split('#')[0] ?? '';
     const trimmedTarget = beforeHeading.trim();
     if (!trimmedTarget) {

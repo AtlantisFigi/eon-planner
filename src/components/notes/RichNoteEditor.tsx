@@ -13,6 +13,7 @@ import { Extension, type Editor, type Range } from '@tiptap/core';
 import Link from '@tiptap/extension-link';
 import Mention from '@tiptap/extension-mention';
 import Placeholder from '@tiptap/extension-placeholder';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import { PluginKey } from '@tiptap/pm/state';
@@ -40,6 +41,7 @@ import {
   Quote,
   StickyNote,
   Strikethrough,
+  Table2,
   Unlink,
   X,
 } from 'lucide-react';
@@ -50,11 +52,14 @@ import {
   editorHtmlToMarkdown,
   looksLikeMarkdown,
   markdownToEditorHtml,
+  type TableAlignment,
 } from '../../utils/noteMarkdown';
 import { isCalendarEvent } from '../../utils/recurrence';
 import { TaskEditModal } from '../today/TaskEditModal';
 import { EditorPopupMenu, type PopupMenuItem } from './EditorPopupMenu';
 import { LinkedTaskItemNodeView, NoteTaskLinkContext } from './LinkedTaskItemNodeView';
+import { TableControls } from './TableControls';
+import { handleTableEnterKey } from './tableUtils';
 import { TaskItemPopover } from './TaskItemPopover';
 
 export interface RichNoteEditorHandle {
@@ -90,6 +95,47 @@ type TaskModalState =
       mode: 'edit';
       task: Task;
     };
+
+const tableAlignAttribute = {
+  default: null as TableAlignment,
+  parseHTML: (element: HTMLElement): TableAlignment => {
+    const raw =
+      element.getAttribute('data-align') ||
+      element.getAttribute('align') ||
+      element.style.textAlign ||
+      '';
+    const lower = raw.trim().toLowerCase();
+    return lower === 'left' || lower === 'center' || lower === 'right' ? lower : null;
+  },
+  renderHTML: (attributes: Record<string, unknown>) => {
+    const align = attributes.align;
+    if (align === 'left' || align === 'center' || align === 'right') {
+      return {
+        'data-align': align,
+        style: `text-align: ${align}`,
+      };
+    }
+    return {};
+  },
+};
+
+const AlignedTableHeader = TableHeader.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      align: tableAlignAttribute,
+    };
+  },
+});
+
+const AlignedTableCell = TableCell.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      align: tableAlignAttribute,
+    };
+  },
+});
 
 const LinkedTaskItem = TaskItem.extend({
   addAttributes() {
@@ -232,6 +278,20 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     run: (editor, range) => editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
   },
   {
+    id: 'table',
+    title: 'Table',
+    description: 'Insert a 3×3 markdown table',
+    keywords: ['table', 'tabel', 'grid', 'columns', 'rows'],
+    icon: <Table2 className="h-4 w-4" strokeWidth={1.85} />,
+    run: (editor, range) =>
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+        .run(),
+  },
+  {
     id: 'divider',
     title: 'Divider',
     description: 'Subtle horizontal rule',
@@ -306,6 +366,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
 
     const lastEmittedMarkdownRef = useRef(value);
     const editorRef = useRef<Editor | null>(null);
+    const editorContainerRef = useRef<HTMLDivElement | null>(null);
     const linkInputRef = useRef<HTMLInputElement | null>(null);
     const toolbarRef = useRef<HTMLDivElement | null>(null);
     const taskToolbarButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -574,6 +635,13 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
           heading: { levels: [1, 2, 3] },
           link: false,
         }),
+        Table.configure({
+          resizable: false,
+          renderWrapper: true,
+        }),
+        TableRow,
+        AlignedTableHeader,
+        AlignedTableCell,
         TaskList,
         LinkedTaskItem.configure({
           nested: true,
@@ -638,6 +706,19 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             event.preventDefault();
             openLinkPopoverRef.current();
             return true;
+          }
+
+          if (event.key === 'Enter' && !mentionStateRef.current && !slashStateRef.current) {
+            if (currentEditor.isActive('table')) {
+              if (event.shiftKey) {
+                event.preventDefault();
+                return currentEditor.commands.setHardBreak();
+              }
+              if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+                event.preventDefault();
+                return handleTableEnterKey(currentEditor);
+              }
+            }
           }
 
           if (event.key === 'Tab') {
@@ -977,6 +1058,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     const canIndent = Boolean(
       editor && (editor.isActive('taskItem') || editor.isActive('listItem')),
     );
+    const isInTable = Boolean(editor && editor.isActive('table'));
 
     const syncToolbarFade = useCallback(() => {
       const el = toolbarRef.current;
@@ -1102,6 +1184,17 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
               <FileCode2 className="h-3.5 w-3.5" strokeWidth={1.9} />
             </ToolbarButton>
             <ToolbarButton
+              active={isInTable}
+              label="Insert table"
+              onClick={() => {
+                if (!isInTable) {
+                  editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+                }
+              }}
+            >
+              <Table2 className="h-3.5 w-3.5" strokeWidth={1.9} />
+            </ToolbarButton>
+            <ToolbarButton
               active={false}
               label="Divider"
               onClick={() => editor.chain().focus().setHorizontalRule().run()}
@@ -1196,7 +1289,8 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
 
         <NoteTaskLinkContext.Provider value={taskLinkContextValue}>
           <div
-            className="note-prose"
+            ref={editorContainerRef}
+            className="relative note-prose"
             onMouseDown={(e) => {
               if (bubbleState?.isLinkOpen && !(e.target as HTMLElement).closest('[data-bubble-bar]')) {
                 setBubbleState((prev) => (prev ? { ...prev, isLinkOpen: false } : null));
@@ -1204,6 +1298,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             }}
           >
             <EditorContent editor={editor} />
+            <TableControls editor={editor} containerRef={editorContainerRef} />
           </div>
         </NoteTaskLinkContext.Provider>
 

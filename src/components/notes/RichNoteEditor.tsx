@@ -1140,7 +1140,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     return (
       <div className="space-y-3">
         {editor && (
-          <div className="relative border-b border-hairline/70">
+          <div className="sticky top-14 md:top-0 z-20 bg-canvas/95 backdrop-blur-sm pt-1.5 -mx-1 px-1 border-b border-hairline/70">
             <div
               ref={toolbarRef}
               role="toolbar"

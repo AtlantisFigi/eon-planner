@@ -25,12 +25,10 @@ import {
   Eraser,
   GripHorizontal,
   GripVertical,
-  MoreHorizontal,
   Plus,
   Trash2,
 } from 'lucide-react';
 import type { TableAlignment } from '../../utils/noteMarkdown';
-import { TableActionsPopover } from './TableActionsPopover';
 import {
   appendTableColumn,
   appendTableRow,
@@ -60,7 +58,6 @@ interface TableGeometry {
   wrapperWidth: number;
   wrapperHeight: number;
   tableHeight: number;
-  floatingPillTop: number;
   colLeft: number;
   colWidth: number;
   colCenterX: number;
@@ -121,20 +118,12 @@ function measureGeometry(
   const rowCenterY = rowTop + rowHeight / 2;
   const tableHeight = Math.min(wRect.height, tRect.height);
 
-  // Float right above the table's top-right edge; if scrolling down a tall table,
-  // clamp below the sticky formatting toolbar (~54px from viewport top) so it stays reachable.
-  const naturalPillTop = wrapperTop - 36;
-  const stickyMinTop = 54 - cRect.top;
-  const stickyMaxTop = wrapperTop + tableHeight - 34;
-  const floatingPillTop = Math.min(stickyMaxTop, Math.max(naturalPillTop, stickyMinTop));
-
   return {
     wrapperLeft,
     wrapperTop,
     wrapperWidth: wRect.width,
     wrapperHeight: wRect.height,
     tableHeight,
-    floatingPillTop,
     colLeft: clippedColLeft,
     colWidth,
     colCenterX,
@@ -159,7 +148,6 @@ function findCellDomForSelection(editor: Editor): HTMLTableCellElement | null {
 export function TableControls({ editor, containerRef }: TableControlsProps) {
   const [target, setTarget] = useState<ActiveTarget | null>(null);
   const [openMenu, setOpenMenu] = useState<OpenMenu | null>(null);
-  const [actionsPopoverAnchor, setActionsPopoverAnchor] = useState<DOMRect | null>(null);
   const [hoveredHandle, setHoveredHandle] = useState<'row' | 'col' | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
 
@@ -554,12 +542,6 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
   if (!editor || !target) return null;
 
   const { loc, geometry } = target;
-  const selectionLoc = editor.isActive('table')
-    ? getTableLocationAtPos(editor, editor.state.selection.from)
-    : null;
-  const isCursorInTargetTable = Boolean(selectionLoc && selectionLoc.tablePos === loc.tablePos);
-  const selectionAlign = selectionLoc ? getColumnAlign(selectionLoc) : null;
-
   const activeAlign = getColumnAlign(loc);
   const canMoveRowUp = !loc.isHeaderRow && loc.rowIndex > 1;
   const canMoveRowDown = !loc.isHeaderRow && loc.rowIndex < loc.rowCount - 1;
@@ -567,14 +549,6 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
   const canMoveColRight = loc.colIndex < loc.colCount - 1;
   const canDragRow = !loc.isHeaderRow && loc.rowCount > 2;
   const canDragCol = loc.colCount > 1;
-
-  const cycleSelectionColumnAlign = () => {
-    if (!selectionLoc) return;
-    const order: TableAlignment[] = ['left', 'center', 'right', null];
-    const idx = order.indexOf(selectionAlign);
-    const next = order[(idx + 1) % order.length];
-    setTableColumnAlign(editor, selectionLoc, next);
-  };
 
   const showRowHighlight =
     hoveredHandle === 'row' || openMenu?.kind === 'row' || dragState?.kind === 'row';
@@ -594,207 +568,6 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
 
   return (
     <>
-      {/* Desktop Floating Mini-Pill anchored to active table (clamps below sticky toolbar on tall tables) */}
-      {isCursorInTargetTable && selectionLoc && (
-        <div
-          data-table-control
-          role="toolbar"
-          aria-label="Table controls"
-          onMouseDown={(e) => e.preventDefault()}
-          style={{
-            position: 'absolute',
-            top: geometry.floatingPillTop,
-            left: geometry.wrapperLeft + geometry.wrapperWidth,
-            transform: 'translateX(-100%)',
-          }}
-          className="hidden sm:flex z-30 items-center gap-0.5 rounded-xl border border-hairline bg-surface/95 backdrop-blur-sm shadow-md px-1 py-0.5 text-[11px]"
-        >
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().addRowAfter().run()}
-            aria-label="Insert row below"
-            title="Insert row below"
-            className="inline-flex h-6 items-center gap-1 rounded-lg px-1.5 text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-          >
-            <BetweenHorizontalEnd className="h-3.5 w-3.5" strokeWidth={1.9} />
-            <span>Row</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().addColumnAfter().run()}
-            aria-label="Insert column right"
-            title="Insert column right"
-            className="inline-flex h-6 items-center gap-1 rounded-lg px-1.5 text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
-          >
-            <BetweenVerticalEnd className="h-3.5 w-3.5" strokeWidth={1.9} />
-            <span>Col</span>
-          </button>
-
-          <span className="mx-0.5 h-3.5 w-px bg-hairline shrink-0" aria-hidden="true" />
-
-          <button
-            type="button"
-            onClick={cycleSelectionColumnAlign}
-            aria-label={
-              selectionAlign
-                ? `Column alignment: ${selectionAlign} (click to cycle)`
-                : 'Align column (click to cycle)'
-            }
-            title={
-              selectionAlign
-                ? `Column alignment: ${selectionAlign} (click to cycle)`
-                : 'Align column (click to cycle)'
-            }
-            className={`inline-flex h-6 w-6 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-              selectionAlign
-                ? 'bg-accent-soft text-accent border-accent/30'
-                : 'border-transparent text-ink-secondary hover:text-ink hover:bg-surface-subtle'
-            }`}
-          >
-            {selectionAlign === 'center' ? (
-              <AlignCenter className="h-3.5 w-3.5" strokeWidth={1.9} />
-            ) : selectionAlign === 'right' ? (
-              <AlignRight className="h-3.5 w-3.5" strokeWidth={1.9} />
-            ) : (
-              <AlignLeft className="h-3.5 w-3.5" strokeWidth={1.9} />
-            )}
-          </button>
-
-          <button
-            type="button"
-            disabled={selectionLoc.isHeaderRow || selectionLoc.rowCount <= 1}
-            onClick={() => editor.chain().focus().deleteRow().run()}
-            aria-label="Delete row"
-            title={selectionLoc.isHeaderRow ? 'Header row cannot be deleted' : 'Delete row'}
-            className={`inline-flex h-6 w-6 items-center justify-center rounded-lg transition-colors ${
-              selectionLoc.isHeaderRow || selectionLoc.rowCount <= 1
-                ? 'opacity-35 cursor-not-allowed text-ink-muted'
-                : 'text-ink-secondary hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer'
-            }`}
-          >
-            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.9} />
-          </button>
-
-          <button
-            type="button"
-            data-table-trigger
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              setOpenMenu(null);
-              setActionsPopoverAnchor((prev) => (prev ? null : rect));
-            }}
-            aria-label="More table options"
-            aria-pressed={Boolean(actionsPopoverAnchor)}
-            title="More table options"
-            className={`inline-flex h-6 w-6 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-              actionsPopoverAnchor
-                ? 'bg-accent-soft text-accent'
-                : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
-            }`}
-          >
-            <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.9} />
-          </button>
-        </div>
-      )}
-
-      {/* Mobile Bottom Floating Pill (thumb-reachable above MobileTabBar) */}
-      {isCursorInTargetTable && selectionLoc && (
-        <div
-          data-table-control
-          role="toolbar"
-          aria-label="Table controls"
-          onMouseDown={(e) => e.preventDefault()}
-          className="flex sm:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 items-center gap-1 rounded-2xl border border-hairline bg-surface/95 backdrop-blur-md shadow-xl px-1.5 py-1 text-xs"
-        >
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().addRowAfter().run()}
-            aria-label="Insert row below"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-ink-secondary active:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
-          >
-            <BetweenHorizontalEnd className="h-4 w-4" strokeWidth={1.9} />
-            <span>Row</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().addColumnAfter().run()}
-            aria-label="Insert column right"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-ink-secondary active:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
-          >
-            <BetweenVerticalEnd className="h-4 w-4" strokeWidth={1.9} />
-            <span>Col</span>
-          </button>
-
-          <span className="h-5 w-px bg-hairline shrink-0" aria-hidden="true" />
-
-          <button
-            type="button"
-            onClick={cycleSelectionColumnAlign}
-            aria-label={
-              selectionAlign
-                ? `Column alignment: ${selectionAlign} (tap to cycle)`
-                : 'Align column (tap to cycle)'
-            }
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
-              selectionAlign
-                ? 'bg-accent-soft text-accent border-accent/30'
-                : 'border-transparent text-ink-secondary active:bg-surface-subtle'
-            }`}
-          >
-            {selectionAlign === 'center' ? (
-              <AlignCenter className="h-4 w-4" strokeWidth={1.9} />
-            ) : selectionAlign === 'right' ? (
-              <AlignRight className="h-4 w-4" strokeWidth={1.9} />
-            ) : (
-              <AlignLeft className="h-4 w-4" strokeWidth={1.9} />
-            )}
-          </button>
-
-          <button
-            type="button"
-            disabled={selectionLoc.isHeaderRow || selectionLoc.rowCount <= 1}
-            onClick={() => editor.chain().focus().deleteRow().run()}
-            aria-label="Delete row"
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
-              selectionLoc.isHeaderRow || selectionLoc.rowCount <= 1
-                ? 'opacity-35 cursor-not-allowed text-ink-muted'
-                : 'text-ink-secondary active:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer'
-            }`}
-          >
-            <Trash2 className="h-4 w-4" strokeWidth={1.9} />
-          </button>
-
-          <button
-            type="button"
-            data-table-trigger
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              setOpenMenu(null);
-              setActionsPopoverAnchor((prev) => (prev ? null : rect));
-            }}
-            aria-label="More table options"
-            aria-pressed={Boolean(actionsPopoverAnchor)}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors cursor-pointer ${
-              actionsPopoverAnchor
-                ? 'bg-accent-soft text-accent'
-                : 'text-ink-secondary active:bg-surface-subtle'
-            }`}
-          >
-            <MoreHorizontal className="h-4 w-4" strokeWidth={1.9} />
-          </button>
-        </div>
-      )}
-
-      {actionsPopoverAnchor && isCursorInTargetTable && (
-        <TableActionsPopover
-          editor={editor}
-          anchorRect={actionsPopoverAnchor}
-          onClose={() => setActionsPopoverAnchor(null)}
-        />
-      )}
-
       {/* Visual Row Highlight Overlay */}
       {showRowHighlight && (
         <div

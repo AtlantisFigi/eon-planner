@@ -8,6 +8,7 @@ interface AppShellProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   fullBleed?: boolean;
+  hideMobileChrome?: boolean;
   children: ReactNode;
 }
 
@@ -15,6 +16,7 @@ export function AppShell({
   activeTab,
   onSelectTab,
   fullBleed = false,
+  hideMobileChrome = false,
   children,
 }: AppShellProps) {
   const mainRef = useRef<HTMLElement | null>(null);
@@ -35,11 +37,17 @@ export function AppShell({
       <Sidebar activeTab={activeTab} onSelectTab={onSelectTab} />
 
       <div className={`flex-1 min-w-0 flex flex-col ${fullBleed ? 'min-h-0' : ''}`}>
-        <MobileHeader />
+        {!hideMobileChrome && <MobileHeader />}
 
         <main
           ref={mainRef}
-          className={`flex-1 ${fullBleed ? 'min-h-0 flex flex-col pb-16 md:pb-0' : ''}`}
+          className={`flex-1 ${
+            fullBleed
+              ? hideMobileChrome
+                ? 'min-h-0 flex flex-col'
+                : 'min-h-0 flex flex-col pb-16 md:pb-0'
+              : ''
+          }`}
         >
           <div
             className={
@@ -53,7 +61,7 @@ export function AppShell({
         </main>
       </div>
 
-      <MobileTabBar activeTab={activeTab} onSelectTab={onSelectTab} />
+      {!hideMobileChrome && <MobileTabBar activeTab={activeTab} onSelectTab={onSelectTab} />}
     </div>
   );
 }

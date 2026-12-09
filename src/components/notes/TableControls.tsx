@@ -712,7 +712,7 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
           height: geometry.tableHeight,
           width: 24,
         }}
-        className="z-10 pl-1 flex items-stretch"
+        className="hidden sm:flex z-10 pl-1 items-stretch"
       >
         <button
           type="button"
@@ -743,7 +743,7 @@ export function TableControls({ editor, containerRef }: TableControlsProps) {
           width: geometry.wrapperWidth,
           height: 28,
         }}
-        className="z-10 pt-1 flex items-stretch"
+        className="hidden sm:flex z-10 pt-1 items-stretch"
       >
         <button
           type="button"

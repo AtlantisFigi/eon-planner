@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -7,6 +7,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  Copy,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -29,7 +30,12 @@ import {
 } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import type { DailyNote, KeepNote } from '../../types/planner';
-import { formatDailyNoteTitle, formatShortDate, getNoteDisplayTitle } from '../../utils/date';
+import {
+  formatDailyNoteTitle,
+  formatNoteEditedAt,
+  formatShortDate,
+  getNoteDisplayTitle,
+} from '../../utils/date';
 import {
   buildFolderTree,
   collectAllFolders,
@@ -102,14 +108,27 @@ function NoteEditor({
   const [title, setTitle] = useState(note.title);
   const [content, setContent] = useState(note.content);
   const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [isTitleScrolled, setIsTitleScrolled] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const [copiedMarkdown, setCopiedMarkdown] = useState(false);
 
-  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const titleInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const editorHandleRef = useRef<RichNoteEditorHandle | null>(null);
   const pendingRef = useRef<{ title?: string; content?: string } | null>(null);
   const timerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const currentIdRef = useRef(note.id);
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
+
+  const syncTitleHeight = useCallback(() => {
+    const el = titleInputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
 
   const flushPending = () => {
     if (timerRef.current !== null) {
@@ -153,9 +172,19 @@ function NoteEditor({
     setTitle(note.title);
     setContent(note.content);
     setSaveState('idle');
+    setIsTitleScrolled(false);
+    setIsMoreMenuOpen(false);
+    setCopiedMarkdown(false);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
 
     return () => {
       flushPending();
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
     };
     // Flush pending draft cleanly when switching notes or unmounting
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -174,6 +203,58 @@ function NoteEditor({
     }
   }, [autoFocusTitle, note.id]);
 
+  useEffect(() => {
+    syncTitleHeight();
+  }, [title, note.id, syncTitleHeight]);
+
+  useEffect(() => {
+    window.addEventListener('resize', syncTitleHeight);
+    return () => window.removeEventListener('resize', syncTitleHeight);
+  }, [syncTitleHeight]);
+
+  useEffect(() => {
+    const titleEl = titleInputRef.current;
+    const rootEl = scrollContainerRef.current;
+    if (!titleEl || !rootEl || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setIsTitleScrolled(!entry.isIntersecting);
+      },
+      {
+        root: rootEl,
+        threshold: 0,
+      },
+    );
+
+    observer.observe(titleEl);
+    return () => observer.disconnect();
+  }, [note.id]);
+
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (moreMenuRef.current && target && moreMenuRef.current.contains(target)) {
+        return;
+      }
+      setIsMoreMenuOpen(false);
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMoreMenuOpen]);
+
   const scheduleUpdate = (patch: { title?: string; content?: string }) => {
     setSaveState('saving');
     pendingRef.current = {
@@ -189,8 +270,9 @@ function NoteEditor({
   };
 
   const handleTitleChange = (nextTitle: string) => {
-    setTitle(nextTitle);
-    scheduleUpdate({ title: nextTitle });
+    const singleLine = nextTitle.replace(/\r?\n/g, ' ');
+    setTitle(singleLine);
+    scheduleUpdate({ title: singleLine });
   };
 
   const handleContentChange = (nextContent: string) => {
@@ -198,7 +280,7 @@ function NoteEditor({
     scheduleUpdate({ content: nextContent });
   };
 
-  const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const handleTitleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault();
       editorHandleRef.current?.focus();
@@ -211,6 +293,7 @@ function NoteEditor({
   };
 
   const handleDelete = () => {
+    setIsMoreMenuOpen(false);
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -223,25 +306,55 @@ function NoteEditor({
     });
   };
 
+  const handleCopyMarkdown = async () => {
+    const trimmedTitle = title.trim();
+    const markdown = trimmedTitle ? `# ${trimmedTitle}\n\n${content}` : content;
+    try {
+      await navigator.clipboard.writeText(markdown);
+      setCopiedMarkdown(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedMarkdown(false);
+        setIsMoreMenuOpen(false);
+      }, 900);
+    } catch {
+      setIsMoreMenuOpen(false);
+    }
+  };
+
   const backlinks = useMemo(
     () => getBacklinksForNote(note, allNotes, data.tasks),
     [note, allNotes, data.tasks],
   );
 
+  const { wordCount, charCount } = useMemo(() => {
+    const plain = stripMarkdown(content).trim();
+    if (!plain) return { wordCount: 0, charCount: 0 };
+    return {
+      wordCount: plain.split(/\s+/).filter(Boolean).length,
+      charCount: plain.length,
+    };
+  }, [content]);
+
+  const editedLabel = formatNoteEditedAt(note.updatedAt);
+  const compactDisplayTitle = getNoteDisplayTitle({ ...note, title });
+
   const hasBacklinks = backlinks.notes.length > 0 || backlinks.tasks.length > 0;
   const linkedDailyDate = getLinkedDailyDate(note);
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      <div className="flex items-center justify-between gap-2 pb-3.5 sm:pb-4 border-b border-hairline">
-        <div className="flex items-center gap-1 shrink-0">
+    <div className="flex flex-col flex-1 min-h-0">
+      <header className="shrink-0 h-14 px-3 sm:px-5 border-b border-hairline bg-canvas/95 backdrop-blur-md z-20 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           {onToggleSplitList && (
             <button
               type="button"
               onClick={onToggleSplitList}
               aria-label={splitListCollapsed ? 'Show notes list' : 'Hide notes list'}
               title={splitListCollapsed ? 'Show notes list' : 'Hide notes list'}
-              className="hidden xl:inline-flex h-8 w-8 -ml-1.5 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+              className="hidden xl:inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
             >
               {splitListCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" strokeWidth={1.85} />
@@ -250,23 +363,38 @@ function NoteEditor({
               )}
             </button>
           )}
+
           <button
             type="button"
             onClick={handleBack}
-            className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 -ml-2.5 xl:ml-0 rounded-lg text-sm font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+            className="xl:hidden inline-flex items-center gap-1.5 h-8 px-2 -ml-1 rounded-lg text-sm font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={1.85} />
             <span className="sm:hidden">Notes</span>
-            <span className="hidden sm:inline xl:hidden">Back to notes</span>
-            <span className="hidden xl:inline">All notes</span>
+            <span className="hidden sm:inline">Back to notes</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+            tabIndex={isTitleScrolled ? 0 : -1}
+            aria-hidden={!isTitleScrolled}
+            title={compactDisplayTitle}
+            className={`min-w-0 truncate text-left font-serif text-sm sm:text-[15px] text-ink px-1.5 py-1 rounded-md hover:bg-surface-subtle/70 transition-all duration-150 cursor-pointer ${
+              isTitleScrolled
+                ? 'opacity-100 translate-y-0'
+                : 'opacity-0 translate-y-1 pointer-events-none'
+            }`}
+          >
+            {compactDisplayTitle}
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {saveState !== 'idle' && (
             <span
               aria-live="polite"
-              className={`mr-1 text-xs shrink-0 ${
+              className={`mr-0.5 text-[11px] sm:text-xs shrink-0 ${
                 saveState === 'saving' ? 'text-ink-muted' : 'text-accent'
               }`}
             >
@@ -292,7 +420,7 @@ function NoteEditor({
             aria-pressed={note.pinned}
             aria-label={note.pinned ? 'Unpin note' : 'Pin note'}
             title={note.pinned ? 'Unpin note' : 'Pin note'}
-            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0 ${
+            className={`inline-flex items-center justify-center gap-1.5 h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0 ${
               note.pinned
                 ? 'bg-accent-soft text-accent border-accent/30'
                 : 'bg-surface-subtle text-ink-secondary border-hairline hover:text-ink'
@@ -302,116 +430,195 @@ function NoteEditor({
             <span className="hidden sm:inline">{note.pinned ? 'Pinned' : 'Pin'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleDelete}
-            aria-label="Delete note"
-            title="Delete note"
-            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
-          >
-            <Trash2 className="h-4 w-4" strokeWidth={1.85} />
-          </button>
-        </div>
-      </div>
-
-      <div className="space-y-3">
-        {linkedDailyDate && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-ink-muted">
-              {formatDailyNoteTitle(linkedDailyDate)} · Daily note
-            </span>
-
+          <div ref={moreMenuRef} className="relative">
             <button
               type="button"
-              onClick={() => {
-                flushPending();
-                setSelectedDate(linkedDailyDate);
-                setActiveTab('tasks');
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-hairline bg-surface-subtle text-ink-secondary hover:text-ink transition-colors cursor-pointer"
+              onClick={() => setIsMoreMenuOpen((prev) => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={isMoreMenuOpen}
+              aria-label="More note options"
+              title="More options"
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0 ${
+                isMoreMenuOpen
+                  ? 'bg-surface-subtle text-ink'
+                  : 'text-ink-muted hover:text-ink hover:bg-surface-subtle'
+              }`}
             >
-              <span>Tasks · {formatShortDate(linkedDailyDate)}</span>
-              <ArrowUpRight className="h-3 w-3" strokeWidth={1.85} />
+              <MoreHorizontal className="h-4 w-4" strokeWidth={1.85} />
             </button>
-          </div>
-        )}
-        <input
-          ref={titleInputRef}
-          type="text"
-          value={title}
-          onChange={(e) => handleTitleChange(e.target.value)}
-          onBlur={flushPending}
-          onKeyDown={handleTitleKeyDown}
-          placeholder="Note title..."
-          aria-label="Note title"
-          className="w-full bg-transparent font-serif text-2xl sm:text-3xl font-normal tracking-tight text-ink placeholder:text-ink-muted/65 focus:outline-none"
-        />
 
-        <RichNoteEditor
-          ref={editorHandleRef}
-          noteId={note.id}
-          dailyNoteDate={linkedDailyDate}
-          value={content}
-          onChange={handleContentChange}
-          onBlur={flushPending}
-          notes={allNotes}
-          excludeNoteId={note.id}
-          onOpenNote={(targetId) => {
-            flushPending();
-            onOpenNote(targetId);
-          }}
-          onCreateNote={onCreateNote}
-        />
+            {isMoreMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Note options"
+                className="absolute right-0 top-full mt-1.5 z-40 w-56 rounded-xl border border-hairline bg-surface shadow-xl py-1.5 text-xs text-ink"
+              >
+                <div className="px-3 py-1.5 space-y-0.5 text-[11px] text-ink-muted">
+                  <p className="tabular-nums">
+                    {wordCount} {wordCount === 1 ? 'word' : 'words'} · {charCount} chars
+                  </p>
+                  {editedLabel && <p>Edited {editedLabel}</p>}
+                </div>
+
+                <div className="my-1 h-px bg-hairline" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleCopyMarkdown()}
+                  className="w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                >
+                  {copiedMarkdown ? (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.85} />
+                  )}
+                  <span className={copiedMarkdown ? 'text-accent font-medium' : ''}>
+                    {copiedMarkdown ? 'Copied!' : 'Copy as Markdown'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsMoreMenuOpen(false);
+                    handleBack();
+                  }}
+                  className="hidden xl:flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.85} />
+                  <span>Close note</span>
+                </button>
+
+                <div className="my-1 h-px bg-hairline" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleDelete}
+                  className="w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5 shrink-0 opacity-85" strokeWidth={1.85} />
+                  <span>Delete note</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div
+        ref={scrollContainerRef}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            editorHandleRef.current?.focus();
+          }
+        }}
+        className="flex-1 min-h-0 overflow-y-auto"
+      >
+        <div className="max-w-3xl mx-auto px-5 sm:px-8 pt-6 sm:pt-10 pb-28 md:pb-16 space-y-4 sm:space-y-5">
+          {linkedDailyDate && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-ink-muted">
+                {formatDailyNoteTitle(linkedDailyDate)} · Daily note
+              </span>
+
+              <button
+                type="button"
+                onClick={() => {
+                  flushPending();
+                  setSelectedDate(linkedDailyDate);
+                  setActiveTab('tasks');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-hairline bg-surface-subtle text-ink-secondary hover:text-ink transition-colors cursor-pointer"
+              >
+                <span>Tasks · {formatShortDate(linkedDailyDate)}</span>
+                <ArrowUpRight className="h-3 w-3" strokeWidth={1.85} />
+              </button>
+            </div>
+          )}
+
+          <div className="pb-3 md:pb-0 border-b border-hairline/50 md:border-b-0">
+            <textarea
+              ref={titleInputRef}
+              rows={1}
+              value={title}
+              onChange={(e) => handleTitleChange(e.target.value)}
+              onBlur={flushPending}
+              onKeyDown={handleTitleKeyDown}
+              placeholder="Note title..."
+              aria-label="Note title"
+              className="w-full resize-none overflow-hidden bg-transparent font-serif text-[1.875rem] sm:text-[2.25rem] leading-[1.18] font-normal tracking-tight text-ink placeholder:text-ink-muted/60 focus:outline-none"
+            />
+          </div>
+
+          <RichNoteEditor
+            ref={editorHandleRef}
+            noteId={note.id}
+            dailyNoteDate={linkedDailyDate}
+            value={content}
+            onChange={handleContentChange}
+            onBlur={flushPending}
+            notes={allNotes}
+            excludeNoteId={note.id}
+            onOpenNote={(targetId) => {
+              flushPending();
+              onOpenNote(targetId);
+            }}
+            onCreateNote={onCreateNote}
+          />
+
+          {hasBacklinks && (
+            <section
+              aria-label="Linked from"
+              className="pt-5 border-t border-hairline/70 space-y-2.5"
+            >
+              <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                Linked from
+              </h2>
+
+              <div className="flex flex-wrap gap-2">
+                {backlinks.notes.map((refNote) => (
+                  <button
+                    key={refNote.id}
+                    type="button"
+                    onClick={() => {
+                      flushPending();
+                      onOpenNote(refNote.id);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-surface hover:bg-surface-subtle text-xs text-ink transition-colors cursor-pointer"
+                  >
+                    <StickyNote className="h-3.5 w-3.5 text-accent shrink-0" strokeWidth={1.85} />
+                    <span>{getNoteDisplayTitle(refNote)}</span>
+                    <ArrowUpRight className="h-3 w-3 text-ink-muted" strokeWidth={1.85} />
+                  </button>
+                ))}
+
+                {backlinks.tasks.map((refTask) => (
+                  <button
+                    key={refTask.id}
+                    type="button"
+                    onClick={() => {
+                      flushPending();
+                      openTaskDate(refTask);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-surface hover:bg-surface-subtle text-xs text-ink transition-colors cursor-pointer"
+                  >
+                    {refTask.startTime ? (
+                      <CalendarClock className="h-3.5 w-3.5 text-accent shrink-0" strokeWidth={1.85} />
+                    ) : (
+                      <CheckSquare className="h-3.5 w-3.5 text-accent shrink-0" strokeWidth={1.85} />
+                    )}
+                    <span>{refTask.title}</span>
+                    <span className="text-ink-muted">· {formatShortDate(refTask.date)}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
       </div>
-
-      {hasBacklinks && (
-        <section
-          aria-label="Linked from"
-          className="pt-5 border-t border-hairline/70 space-y-2.5"
-        >
-          <h2 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-            Linked from
-          </h2>
-
-          <div className="flex flex-wrap gap-2">
-            {backlinks.notes.map((refNote) => (
-              <button
-                key={refNote.id}
-                type="button"
-                onClick={() => {
-                  flushPending();
-                  onOpenNote(refNote.id);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-surface hover:bg-surface-subtle text-xs text-ink transition-colors cursor-pointer"
-              >
-                <StickyNote className="h-3.5 w-3.5 text-accent shrink-0" strokeWidth={1.85} />
-                <span>{getNoteDisplayTitle(refNote)}</span>
-                <ArrowUpRight className="h-3 w-3 text-ink-muted" strokeWidth={1.85} />
-              </button>
-            ))}
-
-            {backlinks.tasks.map((refTask) => (
-              <button
-                key={refTask.id}
-                type="button"
-                onClick={() => {
-                  flushPending();
-                  openTaskDate(refTask);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-surface hover:bg-surface-subtle text-xs text-ink transition-colors cursor-pointer"
-              >
-                {refTask.startTime ? (
-                  <CalendarClock className="h-3.5 w-3.5 text-accent shrink-0" strokeWidth={1.85} />
-                ) : (
-                  <CheckSquare className="h-3.5 w-3.5 text-accent shrink-0" strokeWidth={1.85} />
-                )}
-                <span>{refTask.title}</span>
-                <span className="text-ink-muted">· {formatShortDate(refTask.date)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }
@@ -1442,35 +1649,33 @@ export function NotesView({ onFullBleedChange }: NotesViewProps = {}) {
           </aside>
         )}
 
-        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto">
-          <div className="max-w-3xl mx-auto px-5 sm:px-8 py-6 sm:py-10 pb-24 md:pb-12">
-            <NoteEditor
-              key={activeNote.id}
-              note={activeNote}
-              allNotes={data.keepNotes}
-              allFolders={allFolders}
-              autoFocusTitle={
-                activeNote.id === newlyCreatedId ||
-                (activeNote.title === '' && activeNote.content === '')
-              }
-              splitListCollapsed={splitListCollapsed}
-              onToggleSplitList={() => setSplitListCollapsed((prev) => !prev)}
-              onBack={() => {
-                setNewlyCreatedId(null);
-                setActiveNoteId(null);
-              }}
-              onUpdate={updateNote}
-              onDelete={handleDeleteNoteWithUndo}
-              onOpenNote={(targetId) => {
-                setNewlyCreatedId(null);
-                openNote(targetId);
-              }}
-              onCreateNote={(newTitle) =>
-                addNote({ title: newTitle, folder: activeNote.folder })
-              }
-              onCreateFolder={createNoteFolder}
-            />
-          </div>
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas">
+          <NoteEditor
+            key={activeNote.id}
+            note={activeNote}
+            allNotes={data.keepNotes}
+            allFolders={allFolders}
+            autoFocusTitle={
+              activeNote.id === newlyCreatedId ||
+              (activeNote.title === '' && activeNote.content === '')
+            }
+            splitListCollapsed={splitListCollapsed}
+            onToggleSplitList={() => setSplitListCollapsed((prev) => !prev)}
+            onBack={() => {
+              setNewlyCreatedId(null);
+              setActiveNoteId(null);
+            }}
+            onUpdate={updateNote}
+            onDelete={handleDeleteNoteWithUndo}
+            onOpenNote={(targetId) => {
+              setNewlyCreatedId(null);
+              openNote(targetId);
+            }}
+            onCreateNote={(newTitle) =>
+              addNote({ title: newTitle, folder: activeNote.folder })
+            }
+            onCreateFolder={createNoteFolder}
+          />
         </div>
 
         {undoToast}

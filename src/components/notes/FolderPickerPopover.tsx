@@ -97,7 +97,7 @@ export function FolderPickerPopover({
           aria-haspopup="menu"
           aria-label={ariaLabel}
           title={normalizedCurrent ? `Folder: ${normalizedCurrent}` : 'Move to folder'}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer max-w-[180px] ${
+          className={`inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer max-w-[125px] sm:max-w-[180px] ${
             normalizedCurrent
               ? 'bg-surface-subtle text-ink border-hairline hover:border-ink-muted/40'
               : 'bg-surface-subtle text-ink-secondary border-hairline hover:text-ink'

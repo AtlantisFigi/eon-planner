@@ -31,7 +31,6 @@ import {
   CalendarPlus,
   Check,
   CheckSquare,
-  ChevronDown,
   Code,
   FileCode2,
   Heading1,
@@ -47,11 +46,13 @@ import {
   MoreHorizontal,
   Plus,
   Quote,
+  Redo2,
   StickyNote,
   Strikethrough,
   Table2,
   Trash2,
   Type,
+  Undo2,
   Unlink,
   X,
 } from 'lucide-react';
@@ -372,6 +373,14 @@ function getSelectionRect(editor: Editor): DOMRect | null {
   }
 }
 
+function shouldSuppressSelectionBubble(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return (
+    window.matchMedia('(max-width: 767px)').matches ||
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
 export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorProps>(
   function RichNoteEditor(
     {
@@ -417,10 +426,15 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     const editorContainerRef = useRef<HTMLDivElement | null>(null);
     const linkInputRef = useRef<HTMLInputElement | null>(null);
     const toolbarRef = useRef<HTMLDivElement | null>(null);
+    const mobileToolbarRef = useRef<HTMLDivElement | null>(null);
     const taskToolbarButtonRef = useRef<HTMLButtonElement | null>(null);
     const tableToolbarButtonRef = useRef<HTMLButtonElement | null>(null);
 
     const [toolbarScrollFade, setToolbarScrollFade] = useState({ left: false, right: false });
+    const [mobileToolbarScrollFade, setMobileToolbarScrollFade] = useState({
+      left: false,
+      right: false,
+    });
     const [tablePickerAnchor, setTablePickerAnchor] = useState<DOMRect | null>(null);
     const [tableActionsAnchor, setTableActionsAnchor] = useState<DOMRect | null>(null);
     const [isEditorFocused, setIsEditorFocused] = useState(false);
@@ -711,7 +725,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
           },
         }),
         Placeholder.configure({
-          placeholder: 'Write your note... Type / for commands or @ to link a note',
+          placeholder: 'Start writing... Type / for blocks or @ to link',
         }),
         MentionExt,
         SlashCommandExt,
@@ -721,6 +735,11 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     const syncBubbleToolbar = useCallback((instance: Editor) => {
       if (mentionStateRef.current || slashStateRef.current) {
         setBubbleState(null);
+        return;
+      }
+
+      if (shouldSuppressSelectionBubble()) {
+        setBubbleState((prev) => (prev?.isLinkOpen ? prev : null));
         return;
       }
 
@@ -1014,7 +1033,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
     const bubbleToolbarStyle = useMemo(() => {
       if (!bubbleState) return undefined;
       const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
-      const toolbarWidth = bubbleState.isLinkOpen ? 300 : 316;
+      const toolbarWidth = bubbleState.isLinkOpen ? 300 : 204;
       const centerX = bubbleState.rect.left + bubbleState.rect.width / 2;
       const left = Math.max(
         12,
@@ -1189,6 +1208,18 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
       );
     }, []);
 
+    const syncMobileToolbarFade = useCallback(() => {
+      const el = mobileToolbarRef.current;
+      if (!el) return;
+      const canScrollLeft = el.scrollLeft > 4;
+      const canScrollRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setMobileToolbarScrollFade((prev) =>
+        prev.left === canScrollLeft && prev.right === canScrollRight
+          ? prev
+          : { left: canScrollLeft, right: canScrollRight },
+      );
+    }, []);
+
     useEffect(() => {
       syncToolbarFade();
       const el = toolbarRef.current;
@@ -1198,17 +1229,31 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
       return () => observer.disconnect();
     }, [syncToolbarFade, canIndent, isInTable, editor]);
 
+    useEffect(() => {
+      syncMobileToolbarFade();
+      const el = mobileToolbarRef.current;
+      if (!el) return;
+      const observer = new ResizeObserver(syncMobileToolbarFade);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [syncMobileToolbarFade, showMobileBottomPill, mobileBarMode, canIndent, isInTable, editor]);
+
+    const isApple =
+      typeof navigator !== 'undefined' &&
+      /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
+    const mod = isApple ? '⌘' : 'Ctrl+';
+
     return (
       <div className="space-y-3">
         {editor && (
-          <div className="hidden md:block sticky top-0 z-20 bg-canvas/95 backdrop-blur-sm pt-1.5 -mx-1 px-1 border-b border-hairline/70">
+          <div className="hidden md:block sticky top-0 z-20 bg-canvas/95 backdrop-blur-sm py-1.5 -mx-1 px-1 border-b border-hairline/70">
             <div
               ref={toolbarRef}
               role="toolbar"
               aria-label="Formatting"
               onScroll={syncToolbarFade}
               onMouseDown={(e) => e.preventDefault()}
-              className="no-scrollbar flex items-center gap-0.5 overflow-x-auto pb-2"
+              className="no-scrollbar flex items-center gap-0.5 overflow-x-auto"
             >
             <ToolbarButton
               active={editor.isActive('heading', { level: 1 })}
@@ -1237,6 +1282,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             <ToolbarButton
               active={editor.isActive('bold')}
               label="Bold"
+              tooltip={`Bold (${mod}B)`}
               onClick={() => editor.chain().focus().toggleBold().run()}
             >
               <Bold className="h-3.5 w-3.5" strokeWidth={1.9} />
@@ -1244,6 +1290,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             <ToolbarButton
               active={editor.isActive('italic')}
               label="Italic"
+              tooltip={`Italic (${mod}I)`}
               onClick={() => editor.chain().focus().toggleItalic().run()}
             >
               <Italic className="h-3.5 w-3.5" strokeWidth={1.9} />
@@ -1251,6 +1298,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             <ToolbarButton
               active={editor.isActive('strike')}
               label="Strikethrough"
+              tooltip={`Strikethrough (${mod}Shift+S)`}
               onClick={() => editor.chain().focus().toggleStrike().run()}
             >
               <Strikethrough className="h-3.5 w-3.5" strokeWidth={1.9} />
@@ -1258,6 +1306,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             <ToolbarButton
               active={editor.isActive('code')}
               label="Inline code"
+              tooltip={`Inline code (${mod}E)`}
               onClick={() => editor.chain().focus().toggleCode().run()}
             >
               <Code className="h-3.5 w-3.5" strokeWidth={1.9} />
@@ -1324,7 +1373,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
               aria-label={isInTable ? 'Table options' : 'Insert table'}
               aria-pressed={isInTable || Boolean(tablePickerAnchor) || Boolean(tableActionsAnchor)}
               title={isInTable ? 'Table options' : 'Insert table'}
-              className={`inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+              className={`inline-flex h-10 w-10 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 isInTable || tablePickerAnchor || tableActionsAnchor
                   ? 'bg-accent-soft text-accent'
                   : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
@@ -1345,6 +1394,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             <ToolbarButton
               active={editor.isActive('link')}
               label="Link"
+              tooltip={`Link (${mod}Shift+K)`}
               onClick={openLinkPopover}
             >
               <Link2 className="h-3.5 w-3.5" strokeWidth={1.9} />
@@ -1371,7 +1421,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                     aria-label={activeLinkedTask ? 'Manage linked task' : 'Turn checkbox into task'}
                     aria-pressed={Boolean(activeLinkedTask)}
                     title={activeLinkedTask ? 'Manage linked task' : 'Turn into task'}
-                    className={`inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                    className={`inline-flex h-10 w-10 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                       activeLinkedTask
                         ? 'bg-accent-soft text-accent'
                         : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
@@ -1413,13 +1463,13 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             {toolbarScrollFade.left && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-0 top-0 bottom-2 w-6 bg-gradient-to-r from-canvas to-transparent"
+                className="pointer-events-none absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-canvas to-transparent"
               />
             )}
             {toolbarScrollFade.right && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute right-0 top-0 bottom-2 w-8 bg-gradient-to-l from-canvas to-transparent"
+                className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-canvas to-transparent"
               />
             )}
           </div>
@@ -1431,7 +1481,9 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
             className="relative note-prose"
             onMouseDown={(e) => {
               if (bubbleState?.isLinkOpen && !(e.target as HTMLElement).closest('[data-bubble-bar]')) {
-                setBubbleState((prev) => (prev ? { ...prev, isLinkOpen: false } : null));
+                setBubbleState((prev) =>
+                  !prev || shouldSuppressSelectionBubble() ? null : { ...prev, isLinkOpen: false },
+                );
               }
             }}
           >
@@ -1469,7 +1521,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
               bottom:
                 mobileKeyboardInset > 0
                   ? `${mobileKeyboardInset + 8}px`
-                  : 'calc(4.5rem + env(safe-area-inset-bottom))',
+                  : 'calc(0.75rem + env(safe-area-inset-bottom))',
             }}
             className="md:hidden fixed left-3 right-3 max-w-[26rem] mx-auto z-40 flex items-center gap-1 rounded-2xl border border-hairline bg-surface/95 backdrop-blur-md shadow-xl px-1.5 py-1 text-xs"
           >
@@ -1483,7 +1535,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                   }}
                   aria-label="Switch to text formatting"
                   title="Text formatting"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-secondary active:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-secondary active:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
                 >
                   <Type className="h-4 w-4" strokeWidth={1.9} />
                 </button>
@@ -1495,7 +1547,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                     type="button"
                     onClick={() => editor.chain().focus().addRowAfter().run()}
                     aria-label="Insert row below"
-                    className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-2 text-ink-secondary active:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
+                    className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl px-2 text-ink-secondary active:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
                   >
                     <BetweenHorizontalEnd className="h-4 w-4" strokeWidth={1.9} />
                     <span>Row</span>
@@ -1505,7 +1557,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                     type="button"
                     onClick={() => editor.chain().focus().addColumnAfter().run()}
                     aria-label="Insert column right"
-                    className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-2 text-ink-secondary active:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
+                    className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl px-2 text-ink-secondary active:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
                   >
                     <BetweenVerticalEnd className="h-4 w-4" strokeWidth={1.9} />
                     <span>Col</span>
@@ -1519,7 +1571,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                         ? `Column alignment: ${activeTableAlign} (tap to cycle)`
                         : 'Align column (tap to cycle)'
                     }
-                    className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
                       activeTableAlign
                         ? 'bg-accent-soft text-accent border-accent/30'
                         : 'border-transparent text-ink-secondary active:bg-surface-subtle'
@@ -1539,7 +1591,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                     disabled={activeTableLoc.isHeaderRow || activeTableLoc.rowCount <= 1}
                     onClick={() => editor.chain().focus().deleteRow().run()}
                     aria-label="Delete row"
-                    className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
                       activeTableLoc.isHeaderRow || activeTableLoc.rowCount <= 1
                         ? 'opacity-35 cursor-not-allowed text-ink-muted'
                         : 'text-ink-secondary active:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer'
@@ -1557,7 +1609,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                     }}
                     aria-label="More table options"
                     aria-pressed={Boolean(tableActionsAnchor)}
-                    className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors cursor-pointer ${
                       tableActionsAnchor
                         ? 'bg-accent-soft text-accent'
                         : 'text-ink-secondary active:bg-surface-subtle'
@@ -1579,7 +1631,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                       }}
                       aria-label="Switch to table controls"
                       title="Table controls"
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent transition-colors cursor-pointer"
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent transition-colors cursor-pointer"
                     >
                       <Table2 className="h-4 w-4" strokeWidth={1.9} />
                     </button>
@@ -1587,188 +1639,226 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                   </>
                 )}
 
-                <div className="no-scrollbar flex flex-1 items-center gap-0.5 overflow-x-auto">
-                  <ToolbarButton
-                    active={editor.isActive('heading', { level: 1 })}
-                    label="Heading 1"
-                    onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+                <div className="relative flex-1 min-w-0">
+                  <div
+                    ref={mobileToolbarRef}
+                    onScroll={syncMobileToolbarFade}
+                    className="no-scrollbar flex items-center gap-0.5 overflow-x-auto"
                   >
-                    <Heading1 className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-                  <ToolbarButton
-                    active={editor.isActive('heading', { level: 2 })}
-                    label="Heading 2"
-                    onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                  >
-                    <Heading2 className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-                  <ToolbarButton
-                    active={editor.isActive('heading', { level: 3 })}
-                    label="Heading 3"
-                    onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-                  >
-                    <Heading3 className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-
-                  <span className="mx-0.5 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
-
-                  <ToolbarButton
-                    active={editor.isActive('bold')}
-                    label="Bold"
-                    onClick={() => editor.chain().focus().toggleBold().run()}
-                  >
-                    <Bold className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-                  <ToolbarButton
-                    active={editor.isActive('italic')}
-                    label="Italic"
-                    onClick={() => editor.chain().focus().toggleItalic().run()}
-                  >
-                    <Italic className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-                  <ToolbarButton
-                    active={editor.isActive('strike')}
-                    label="Strikethrough"
-                    onClick={() => editor.chain().focus().toggleStrike().run()}
-                  >
-                    <Strikethrough className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-                  <ToolbarButton
-                    active={editor.isActive('code')}
-                    label="Inline code"
-                    onClick={() => editor.chain().focus().toggleCode().run()}
-                  >
-                    <Code className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-
-                  <span className="mx-0.5 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
-
-                  <ToolbarButton
-                    active={editor.isActive('taskList')}
-                    label="Checklist"
-                    onClick={() => editor.chain().focus().toggleTaskList().run()}
-                  >
-                    <CheckSquare className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-                  <ToolbarButton
-                    active={editor.isActive('bulletList')}
-                    label="Bullet list"
-                    onClick={() => editor.chain().focus().toggleBulletList().run()}
-                  >
-                    <List className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-                  <ToolbarButton
-                    active={editor.isActive('orderedList')}
-                    label="Numbered list"
-                    onClick={() => editor.chain().focus().toggleOrderedList().run()}
-                  >
-                    <ListOrdered className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-                  <ToolbarButton
-                    active={editor.isActive('blockquote')}
-                    label="Quote"
-                    onClick={() => editor.chain().focus().toggleBlockquote().run()}
-                  >
-                    <Quote className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-                  <ToolbarButton
-                    active={editor.isActive('codeBlock')}
-                    label="Code block"
-                    onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-                  >
-                    <FileCode2 className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
-
-                  {!isInTable && (
-                    <button
-                      type="button"
-                      data-table-trigger
-                      onClick={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        setTablePickerAnchor((prev) => (prev ? null : rect));
-                      }}
-                      aria-label="Insert table"
-                      aria-pressed={Boolean(tablePickerAnchor)}
-                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                        tablePickerAnchor
-                          ? 'bg-accent-soft text-accent'
-                          : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
-                      }`}
+                    <ToolbarButton
+                      active={false}
+                      disabled={!editor.can().undo()}
+                      label="Undo"
+                      onClick={() => editor.chain().focus().undo().run()}
                     >
-                      <Table2 className="h-4 w-4" strokeWidth={1.9} />
-                    </button>
-                  )}
+                      <Undo2 className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={false}
+                      disabled={!editor.can().redo()}
+                      label="Redo"
+                      onClick={() => editor.chain().focus().redo().run()}
+                    >
+                      <Redo2 className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
 
-                  <ToolbarButton
-                    active={false}
-                    label="Divider"
-                    onClick={() => editor.chain().focus().setHorizontalRule().run()}
-                  >
-                    <Minus className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
+                    <span className="mx-0.5 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
 
-                  <ToolbarButton
-                    active={editor.isActive('link')}
-                    label="Link"
-                    onClick={openLinkPopover}
-                  >
-                    <Link2 className="h-4 w-4" strokeWidth={1.9} />
-                  </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('heading', { level: 1 })}
+                      label="Heading 1"
+                      onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+                    >
+                      <Heading1 className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('heading', { level: 2 })}
+                      label="Heading 2"
+                      onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+                    >
+                      <Heading2 className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('heading', { level: 3 })}
+                      label="Heading 3"
+                      onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+                    >
+                      <Heading3 className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
 
-                  {canIndent && (
-                    <>
-                      <span className="mx-0.5 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
-                      {activeTaskItemPos !== null && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            handleOpenTaskPopover(
-                              activeTaskItemPos,
-                              rect,
-                              activeLinkedTask?.id ?? null,
-                            );
+                    <span className="mx-0.5 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
+
+                    <ToolbarButton
+                      active={editor.isActive('bold')}
+                      label="Bold"
+                      onClick={() => editor.chain().focus().toggleBold().run()}
+                    >
+                      <Bold className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('italic')}
+                      label="Italic"
+                      onClick={() => editor.chain().focus().toggleItalic().run()}
+                    >
+                      <Italic className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('strike')}
+                      label="Strikethrough"
+                      onClick={() => editor.chain().focus().toggleStrike().run()}
+                    >
+                      <Strikethrough className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('code')}
+                      label="Inline code"
+                      onClick={() => editor.chain().focus().toggleCode().run()}
+                    >
+                      <Code className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+
+                    <span className="mx-0.5 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
+
+                    <ToolbarButton
+                      active={editor.isActive('taskList')}
+                      label="Checklist"
+                      onClick={() => editor.chain().focus().toggleTaskList().run()}
+                    >
+                      <CheckSquare className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('bulletList')}
+                      label="Bullet list"
+                      onClick={() => editor.chain().focus().toggleBulletList().run()}
+                    >
+                      <List className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('orderedList')}
+                      label="Numbered list"
+                      onClick={() => editor.chain().focus().toggleOrderedList().run()}
+                    >
+                      <ListOrdered className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('blockquote')}
+                      label="Quote"
+                      onClick={() => editor.chain().focus().toggleBlockquote().run()}
+                    >
+                      <Quote className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+                    <ToolbarButton
+                      active={editor.isActive('codeBlock')}
+                      label="Code block"
+                      onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+                    >
+                      <FileCode2 className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+
+                    {!isInTable && (
+                      <button
+                        type="button"
+                        data-table-trigger
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setTablePickerAnchor((prev) => (prev ? null : rect));
+                        }}
+                        aria-label="Insert table"
+                        aria-pressed={Boolean(tablePickerAnchor)}
+                        className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                          tablePickerAnchor
+                            ? 'bg-accent-soft text-accent'
+                            : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
+                        }`}
+                      >
+                        <Table2 className="h-4 w-4" strokeWidth={1.9} />
+                      </button>
+                    )}
+
+                    <ToolbarButton
+                      active={false}
+                      label="Divider"
+                      onClick={() => editor.chain().focus().setHorizontalRule().run()}
+                    >
+                      <Minus className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+
+                    <ToolbarButton
+                      active={editor.isActive('link')}
+                      label="Link"
+                      onClick={openLinkPopover}
+                    >
+                      <Link2 className="h-4 w-4" strokeWidth={1.9} />
+                    </ToolbarButton>
+
+                    {canIndent && (
+                      <>
+                        <span className="mx-0.5 h-4 w-px bg-hairline shrink-0" aria-hidden="true" />
+                        {activeTaskItemPos !== null && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              handleOpenTaskPopover(
+                                activeTaskItemPos,
+                                rect,
+                                activeLinkedTask?.id ?? null,
+                              );
+                            }}
+                            aria-label={
+                              activeLinkedTask ? 'Manage linked task' : 'Turn checkbox into task'
+                            }
+                            aria-pressed={Boolean(activeLinkedTask)}
+                            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                              activeLinkedTask
+                                ? 'bg-accent-soft text-accent'
+                                : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
+                            }`}
+                          >
+                            <CalendarPlus className="h-4 w-4" strokeWidth={1.9} />
+                          </button>
+                        )}
+                        <ToolbarButton
+                          active={false}
+                          label="Outdent"
+                          onClick={() => {
+                            if (editor.isActive('taskItem')) {
+                              editor.chain().focus().liftListItem('taskItem').run();
+                            } else {
+                              editor.chain().focus().liftListItem('listItem').run();
+                            }
                           }}
-                          aria-label={
-                            activeLinkedTask ? 'Manage linked task' : 'Turn checkbox into task'
-                          }
-                          aria-pressed={Boolean(activeLinkedTask)}
-                          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                            activeLinkedTask
-                              ? 'bg-accent-soft text-accent'
-                              : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
-                          }`}
                         >
-                          <CalendarPlus className="h-4 w-4" strokeWidth={1.9} />
-                        </button>
-                      )}
-                      <ToolbarButton
-                        active={false}
-                        label="Outdent"
-                        onClick={() => {
-                          if (editor.isActive('taskItem')) {
-                            editor.chain().focus().liftListItem('taskItem').run();
-                          } else {
-                            editor.chain().focus().liftListItem('listItem').run();
-                          }
-                        }}
-                      >
-                        <IndentDecrease className="h-4 w-4" strokeWidth={1.9} />
-                      </ToolbarButton>
-                      <ToolbarButton
-                        active={false}
-                        label="Indent"
-                        onClick={() => {
-                          if (editor.isActive('taskItem')) {
-                            editor.chain().focus().sinkListItem('taskItem').run();
-                          } else {
-                            editor.chain().focus().sinkListItem('listItem').run();
-                          }
-                        }}
-                      >
-                        <IndentIncrease className="h-4 w-4" strokeWidth={1.9} />
-                      </ToolbarButton>
-                    </>
+                          <IndentDecrease className="h-4 w-4" strokeWidth={1.9} />
+                        </ToolbarButton>
+                        <ToolbarButton
+                          active={false}
+                          label="Indent"
+                          onClick={() => {
+                            if (editor.isActive('taskItem')) {
+                              editor.chain().focus().sinkListItem('taskItem').run();
+                            } else {
+                              editor.chain().focus().sinkListItem('listItem').run();
+                            }
+                          }}
+                        >
+                          <IndentIncrease className="h-4 w-4" strokeWidth={1.9} />
+                        </ToolbarButton>
+                      </>
+                    )}
+                  </div>
+
+                  {mobileToolbarScrollFade.left && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-0 top-0 bottom-0 w-5 bg-gradient-to-r from-surface to-transparent"
+                    />
+                  )}
+                  {mobileToolbarScrollFade.right && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-surface to-transparent"
+                    />
                   )}
                 </div>
               </>
@@ -1786,10 +1876,9 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                 editor.commands.blur();
               }}
               aria-label="Done editing"
-              title="Done"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink active:bg-surface-subtle transition-colors cursor-pointer"
+              className="px-2.5 h-9 shrink-0 rounded-xl text-xs font-medium text-accent hover:bg-accent-soft/60 active:bg-accent-soft transition-colors cursor-pointer"
             >
-              <ChevronDown className="h-4 w-4" strokeWidth={2} />
+              Done
             </button>
           </div>
         )}
@@ -1862,7 +1951,9 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                 e.preventDefault();
               }
             }}
-            className="z-50 rounded-xl border border-hairline bg-surface shadow-xl px-1.5 py-1 flex items-center gap-0.5"
+            className={`z-50 rounded-xl border border-hairline bg-surface shadow-xl px-1.5 py-1 items-center gap-0.5 ${
+              bubbleState.isLinkOpen ? 'flex' : 'hidden md:flex'
+            }`}
           >
             {bubbleState.isLinkOpen ? (
               <form onSubmit={handleApplyLink} className="flex items-center gap-1 px-1">
@@ -1884,7 +1975,7 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                   }}
                   placeholder="https://..."
                   aria-label="Link URL"
-                  className="w-44 bg-canvas border border-hairline rounded-lg px-2 py-1 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent"
+                  className="w-44 bg-canvas border border-hairline rounded-lg px-2 py-1 text-base md:text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent"
                 />
                 <button
                   type="submit"
@@ -1949,28 +2040,6 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
                 </ToolbarButton>
                 <span className="mx-0.5 h-4 w-px bg-hairline" aria-hidden="true" />
                 <ToolbarButton
-                  active={editor.isActive('heading', { level: 1 })}
-                  label="Heading 1"
-                  onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-                >
-                  <Heading1 className="h-3.5 w-3.5" strokeWidth={2} />
-                </ToolbarButton>
-                <ToolbarButton
-                  active={editor.isActive('heading', { level: 2 })}
-                  label="Heading 2"
-                  onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                >
-                  <Heading2 className="h-3.5 w-3.5" strokeWidth={2} />
-                </ToolbarButton>
-                <ToolbarButton
-                  active={editor.isActive('heading', { level: 3 })}
-                  label="Heading 3"
-                  onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-                >
-                  <Heading3 className="h-3.5 w-3.5" strokeWidth={2} />
-                </ToolbarButton>
-                <span className="mx-0.5 h-4 w-px bg-hairline" aria-hidden="true" />
-                <ToolbarButton
                   active={editor.isActive('link')}
                   label="Link"
                   onClick={openLinkPopover}
@@ -2023,22 +2092,34 @@ export const RichNoteEditor = forwardRef<RichNoteEditorHandle, RichNoteEditorPro
 interface ToolbarButtonProps {
   active: boolean;
   label: string;
+  tooltip?: string;
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }
 
-function ToolbarButton({ active, label, onClick, children }: ToolbarButtonProps) {
+function ToolbarButton({
+  active,
+  label,
+  tooltip,
+  disabled = false,
+  onClick,
+  children,
+}: ToolbarButtonProps) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onClick}
       aria-label={label}
       aria-pressed={active}
-      title={label}
-      className={`inline-flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-        active
-          ? 'bg-accent-soft text-accent'
-          : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle'
+      title={tooltip ?? label}
+      className={`inline-flex h-10 w-10 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+        disabled
+          ? 'opacity-35 cursor-not-allowed text-ink-muted'
+          : active
+            ? 'bg-accent-soft text-accent cursor-pointer'
+            : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle cursor-pointer'
       }`}
     >
       {children}

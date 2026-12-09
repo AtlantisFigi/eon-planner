@@ -11,8 +11,12 @@ import { PlannerProvider, usePlanner } from './context/PlannerContext';
 import { FirebaseStorageProvider, localStorageProvider } from './storage';
 
 function PlannerApp() {
-  const { activeTab, setActiveTab } = usePlanner();
+  const { activeTab, setActiveTab, activeNoteId, data } = usePlanner();
   const [notesFullBleed, setNotesFullBleed] = useState(false);
+
+  const isNoteDetailOpen =
+    activeTab === 'notes' &&
+    Boolean(activeNoteId && data.keepNotes.some((n) => n.id === activeNoteId));
 
   return (
     <>
@@ -20,6 +24,7 @@ function PlannerApp() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         fullBleed={activeTab === 'notes' && notesFullBleed}
+        hideMobileChrome={isNoteDetailOpen}
       >
         {activeTab === 'tasks' ? (
           <TasksView />

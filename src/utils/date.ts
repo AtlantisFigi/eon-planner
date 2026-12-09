@@ -145,6 +145,29 @@ export function formatDailyNoteTitle(dateKey: string): string {
   });
 }
 
+export function formatNoteEditedAt(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const timeLabel = date.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  const dateKey = toDateKey(date);
+  const todayKey = getTodayKey();
+  if (dateKey === todayKey) return `Today, ${timeLabel}`;
+  if (dateKey === addDays(todayKey, -1)) return `Yesterday, ${timeLabel}`;
+
+  const currentYear = new Date().getFullYear();
+  const dateLabel = date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== currentYear ? { year: 'numeric' } : {}),
+  });
+  return `${dateLabel}, ${timeLabel}`;
+}
+
 export function getNoteDisplayTitle(note: {
   id?: string;
   title: string;

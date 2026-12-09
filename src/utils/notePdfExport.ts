@@ -93,13 +93,11 @@ const PRINT_STYLES = `
     line-height: 1.18;
     letter-spacing: -0.02em;
     color: #18181B;
-    padding-bottom: 9pt;
+    padding-bottom: 10pt;
     margin: 0 0 18pt 0;
-    border-bottom: 1.5px solid #B55E3F;
+    border-bottom: 1px solid #E4E4E7;
     break-after: avoid;
     page-break-after: avoid;
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
   }
 
   .note-body > *:first-child {
@@ -138,7 +136,6 @@ const PRINT_STYLES = `
     font-size: 13.5pt;
     line-height: 1.32;
     letter-spacing: -0.01em;
-    color: #9F4F33;
     margin: 1.3em 0 0.4em;
   }
 
@@ -156,9 +153,7 @@ const PRINT_STYLES = `
 
   .note-body blockquote {
     border-left: 2.5px solid #B55E3F;
-    background-color: #FBF7F4;
-    padding: 7pt 12pt;
-    border-radius: 0 6px 6px 0;
+    padding-left: 12pt;
     margin: 0.85em 0;
     color: #52525B;
     font-style: italic;
@@ -171,8 +166,8 @@ const PRINT_STYLES = `
   .note-body code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.85em;
-    background-color: #F7F5F2;
-    border: 1px solid #E6E0D8;
+    background-color: #F8F9FA;
+    border: 1px solid #E4E4E7;
     color: #18181B;
     border-radius: 4px;
     padding: 0.08em 0.32em;
@@ -184,8 +179,8 @@ const PRINT_STYLES = `
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 8.75pt;
     line-height: 1.55;
-    background-color: #F7F5F2;
-    border: 1px solid #E6E0D8;
+    background-color: #F8F9FA;
+    border: 1px solid #E4E4E7;
     color: #18181B;
     border-radius: 8px;
     padding: 9pt 11pt;
@@ -220,12 +215,6 @@ const PRINT_STYLES = `
   .note-body ul:not([data-type="taskList"]) li,
   .note-body ol li {
     margin: 0.2em 0;
-  }
-
-  .note-body ul:not([data-type="taskList"]) li::marker,
-  .note-body ol li::marker {
-    color: #B55E3F;
-    font-weight: 500;
   }
 
   .note-body ul li p,
@@ -291,9 +280,9 @@ const PRINT_STYLES = `
 
   .note-body span[data-type="mention"] {
     display: inline-block;
-    background-color: #F6E6DF;
-    border: 1px solid #EBD0C5;
-    color: #9F4F33;
+    background-color: #F4F4F5;
+    border: 1px solid #E4E4E7;
+    color: #18181B;
     border-radius: 4px;
     padding: 0.02em 0.38em;
     font-size: 0.875em;
@@ -342,8 +331,8 @@ const PRINT_STYLES = `
   }
 
   .note-body th {
-    background-color: #FBF7F4;
-    border-bottom: 1.5px solid #B55E3F;
+    background-color: #F8F9FA;
+    border-bottom: 1.5px solid #D4D4D8;
     font-weight: 600;
     color: #18181B;
     print-color-adjust: exact;

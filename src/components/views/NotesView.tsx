@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  FileDown,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -47,6 +48,7 @@ import {
 import { buildNoteGraph } from '../../utils/noteGraph';
 import { formatNotePreview, stripMarkdown } from '../../utils/noteMarkdown';
 import { getBacklinksForNote } from '../../utils/noteMentions';
+import { exportNoteAsPdf } from '../../utils/notePdfExport';
 import { FolderPickerPopover } from '../notes/FolderPickerPopover';
 import { NotesGraphView, type NotesGraphViewHandle } from '../notes/NotesGraphView';
 import { RichNoteEditor, type RichNoteEditorHandle } from '../notes/RichNoteEditor';
@@ -324,6 +326,20 @@ function NoteEditor({
     }
   };
 
+  const handleExportPdf = () => {
+    setIsMoreMenuOpen(false);
+    flushPending();
+    const displayTitle = getNoteDisplayTitle({ ...note, title });
+    const visibleHeading = title.trim() || linkedDailyDate ? displayTitle : '';
+    void exportNoteAsPdf({
+      title: displayTitle,
+      heading: visibleHeading,
+      content,
+      allNotes,
+      excludeNoteId: note.id,
+    });
+  };
+
   const backlinks = useMemo(
     () => getBacklinksForNote(note, allNotes, data.tasks),
     [note, allNotes, data.tasks],
@@ -476,6 +492,16 @@ function NoteEditor({
                   <span className={copiedMarkdown ? 'text-accent font-medium' : ''}>
                     {copiedMarkdown ? 'Copied!' : 'Copy as Markdown'}
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleExportPdf}
+                  className="w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                >
+                  <FileDown className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={1.85} />
+                  <span>Export as PDF</span>
                 </button>
 
                 <button
